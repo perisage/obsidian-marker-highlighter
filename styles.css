@@ -1,0 +1,436 @@
+/* Default "realistic" look copied from the Highlightr plugin's mark style
+   (.highlightr-realistic mark):
+   - large asymmetric radius, small vertical padding (no overlap between lines)
+   - flat background color (no gradient / box-shadow)
+   - soft glow text-shadow instead of a hard offset shadow
+   Per-keyword colors, text color and border come from CSS variables set inline
+   by main.js from the plugin settings. */
+
+.cc-tag {
+    --cc-bg: #b1ffff;
+    --cc-fg: #141414;
+    --cc-border-color: transparent;
+    --cc-border-width: 0px;
+
+    display: inline;
+    box-sizing: border-box;
+    background-color: var(--cc-bg);
+    color: var(--cc-fg);
+    border: var(--cc-border-width) solid var(--cc-border-color);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+/* Realistic: Highlightr's realistic style (soft glow, asymmetric pill) */
+.cc-tag.cc-style-realistic {
+    margin: 0 -0.05em;
+    padding: 0.1em 0.4em;
+    border-radius: 0.8em 0.3em;
+    text-shadow: 0 0 0.75em var(--background-primary-alt);
+}
+
+/* Rounded: regular rounded corners, radius configurable (default 8px) */
+.cc-tag.cc-style-rounded {
+    margin: 0 -0.03em;
+    padding: 0.12em 0.35em;
+    border-radius: var(--cc-radius, 8px);
+}
+
+/* Pill: fully rounded ends, radius configurable (default 999px = capsule) */
+.cc-tag.cc-style-pill {
+    margin: 0;
+    padding: 0.1em 0.5em;
+    border-radius: var(--cc-radius, 999px);
+}
+
+/* Square: almost no rounding */
+.cc-tag.cc-style-square {
+    margin: 0;
+    padding: 0.08em 0.25em;
+    border-radius: 0.15em;
+}
+
+/* Settings panel cards */
+.cc-settings .cc-setting-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0 0 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 10px;
+    background-color: var(--background-primary-alt, var(--background-secondary));
+}
+
+.cc-settings .cc-field-label {
+    margin: 0;
+    padding: 0;
+    font-size: var(--font-ui-smaller);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--text-muted);
+}
+
+/* Row 1: keyword + actions */
+.cc-setting-card .cc-keyword-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.cc-setting-card .cc-keyword-field {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.cc-setting-card .cc-text-input {
+    width: 100%;
+    height: 32px;
+    padding: 0 9px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background-color: var(--background-modifier-form-field);
+    color: var(--text-normal);
+    font-size: var(--font-ui-small);
+}
+
+.cc-setting-card .cc-text-input:focus {
+    border-color: var(--interactive-accent);
+    box-shadow: 0 0 0 1px var(--interactive-accent);
+    outline: none;
+}
+
+.cc-setting-card .cc-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 32px;
+    flex: 0 0 auto;
+}
+
+/* Custom switch */
+.cc-setting-card .cc-switch {
+    position: relative;
+    width: 38px;
+    height: 22px;
+    margin: 0 4px 0 0;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background-color: var(--background-modifier-border);
+    box-shadow: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.cc-setting-card .cc-switch.is-enabled {
+    background-color: var(--interactive-accent);
+}
+
+.cc-setting-card .cc-switch-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.15s ease;
+}
+
+.cc-setting-card .cc-switch.is-enabled .cc-switch-thumb {
+    transform: translateX(16px);
+}
+
+.cc-setting-card .cc-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    box-shadow: none;
+    cursor: pointer;
+}
+
+.cc-setting-card .cc-icon-btn:hover {
+    background-color: var(--background-modifier-hover);
+    color: var(--text-error);
+}
+
+.cc-setting-card .cc-icon-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* Row 2: style / radius / background / border grid */
+.cc-setting-card .cc-controls-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.85fr) minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: 10px 12px;
+    align-items: start;
+    padding-top: 10px;
+    border-top: 1px solid var(--background-modifier-border);
+}
+
+.cc-setting-card .cc-field {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+/* Whole controls area is visually and functionally disabled when the
+   highlighter itself is switched off. */
+.cc-setting-card .cc-controls-grid.is-disabled {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.cc-setting-card .cc-controls-grid.is-disabled .cc-field.is-disabled {
+    opacity: 1;
+}
+
+.cc-setting-card .cc-controls-grid.is-disabled input,
+.cc-setting-card .cc-controls-grid.is-disabled select,
+.cc-setting-card .cc-controls-grid.is-disabled button {
+    cursor: not-allowed;
+}
+
+.cc-setting-card .cc-style-select {
+    width: 100%;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 24px 0 8px;
+    font-size: var(--font-ui-small);
+}
+
+/* Number input with unit */
+.cc-setting-card .cc-number-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    box-sizing: border-box;
+    height: 30px;
+    max-width: 100%;
+    padding: 0 7px 0 2px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background-color: var(--background-modifier-form-field);
+}
+
+.cc-setting-card .cc-number-group:focus-within {
+    border-color: var(--interactive-accent);
+    box-shadow: 0 0 0 1px var(--interactive-accent);
+}
+
+.cc-setting-card .cc-number-group .cc-number-input {
+    width: 48px;
+    height: 100%;
+    margin: 0;
+    padding: 0 2px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-normal);
+    font-size: var(--font-ui-small);
+    text-align: right;
+    -moz-appearance: textfield;
+}
+
+.cc-setting-card .cc-number-group .cc-number-input::-webkit-inner-spin-button,
+.cc-setting-card .cc-number-group .cc-number-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.cc-setting-card .cc-number-group .cc-number-input:focus {
+    outline: none;
+    box-shadow: none;
+}
+
+.cc-setting-card .cc-unit {
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+    flex: 0 0 auto;
+}
+
+.cc-setting-card .cc-field.is-disabled {
+    opacity: 0.5;
+}
+
+.cc-setting-card .cc-field.is-disabled .cc-number-input {
+    cursor: not-allowed;
+}
+
+/* Color controls */
+.cc-setting-card .cc-color-control,
+.cc-setting-card .cc-border-control {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 30px;
+    min-width: 0;
+}
+
+.cc-setting-card .cc-color-swatch {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 2px solid var(--background-modifier-border);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.cc-setting-card .cc-color-swatch:hover {
+    transform: scale(1.08);
+    border-color: var(--text-muted);
+}
+
+.cc-setting-card .cc-color-swatch:disabled {
+    cursor: not-allowed;
+    transform: none;
+}
+
+.cc-setting-card .cc-color-hex {
+    font-family: var(--font-monospace);
+    font-size: 10px;
+    letter-spacing: 0.01em;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.cc-setting-card .cc-border-control .cc-number-group {
+    flex: 0 0 auto;
+}
+
+.cc-setting-card .cc-border-control .cc-number-input {
+    width: 34px;
+}
+
+/* Color picker popover (rendered inside the field, below the control) */
+.cc-color-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 190px;
+    padding: 10px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 10px;
+    background-color: var(--background-primary);
+    box-shadow: var(--shadow-l, 0 8px 24px rgba(0, 0, 0, 0.28));
+}
+
+/* Right-align the popover for the rightmost (Border) field so it never
+   spills past the settings pane edge. */
+.cc-setting-card .cc-field:last-child .cc-color-popover {
+    left: auto;
+    right: 0;
+}
+
+.cc-color-popover .cc-popover-title {
+    font-size: var(--font-ui-smaller);
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.cc-color-popover .cc-swatch-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    justify-items: center;
+}
+
+.cc-color-popover .cc-palette-swatch {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--background-modifier-border);
+    cursor: pointer;
+    transition: transform 0.1s ease;
+}
+
+.cc-color-popover .cc-palette-swatch:hover {
+    transform: scale(1.1);
+}
+
+.cc-color-popover .cc-palette-swatch.is-active {
+    border-color: var(--background-primary);
+    box-shadow: 0 0 0 2px var(--interactive-accent);
+}
+
+.cc-color-popover .cc-popover-custom {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding-top: 8px;
+    border-top: 1px solid var(--background-modifier-border);
+}
+
+.cc-color-popover .cc-custom-color-btn {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    height: 28px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-normal);
+    font-size: var(--font-ui-small);
+    text-align: left;
+    cursor: pointer;
+}
+
+.cc-color-popover .cc-custom-color-btn:hover {
+    background-color: var(--background-modifier-hover);
+}
+
+.cc-color-popover .cc-custom-color-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: conic-gradient(#ff6b6b, #ffd93d, #6bcb77, #4d96ff, #b56bff, #ff6b6b);
+    box-shadow: 0 0 0 1px var(--background-modifier-border);
+}
+
+.cc-color-popover .cc-native-color {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (max-width: 720px) {
+    .cc-setting-card .cc-controls-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
