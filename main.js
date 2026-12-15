@@ -30,24 +30,80 @@ const DEFAULT_RADIUS = { rounded: 8, pill: 999 };
 const MIN_RADIUS = 0;
 const MAX_RADIUS = 999;
 
-// Built-in preset swatches offered by the color picker popover.
+// Built-in preset swatches offered by the color picker popover. Displayed as
+// compact squares (8 per row) so many commonly useful pastel, vivid and deep
+// highlight colors are available at a glance.
 const COLOR_PALETTE = [
+    // Cool pastels & blues
     '#b1ffff',
     '#a9d6ff',
+    '#bcd9ff',
+    '#7fe3ff',
+    '#6cc7ff',
+    '#8fa8ff',
+    '#d9c8ff',
     '#d7c4ff',
+    // Purples, pinks & soft reds
+    '#e6d4ff',
+    '#b18cff',
+    '#d48cff',
     '#fdbfff',
+    '#ffd6e7',
+    '#ff8fb8',
     '#ffb3b3',
+    '#ffd0d0',
+    // Reds, oranges & amber
+    '#ff7a7a',
+    '#c93b3b',
+    '#ff9f80',
+    '#ffc2a1',
     '#ffd0a6',
+    '#ffb347',
+    '#ffc94d',
     '#ffe58a',
+    // Yellows, limes & greens
+    '#fff3a3',
+    '#f7d9b0',
+    '#e0f78f',
+    '#b8d94a',
     '#c9f2a1',
+    '#5bc98b',
+    '#b7f0c2',
     '#b1f2d0',
+    // Teals, blue-greys & neutrals
+    '#9be7d8',
+    '#a8e6e0',
+    '#4dd0c1',
+    '#5f7fa8',
+    '#8a8aa3',
     '#d5d5d5',
+    '#e8dccb',
+    '#6b6b6b',
 ];
 
 // Used to force existing editor views to rebuild their decorations after a
 // settings change (MatchDecorator is bound to a specific query when created).
 const refreshEffect = StateEffect.define();
 
+// Bumping this seeds newly introduced built-in presets into an existing
+// data.json once, without touching the user's customised items or deletions.
+const PRESET_SEED_VERSION = 3;
+
+// Built-in presets. Colors and shapes are chosen to match each keyword's
+// meaning while keeping readable contrast:
+//   TODO      cyan · realistic    — default task (kept identical to the
+//                                   requested `<mark style="background:#b1ffff">` look)
+//   FIXME     pink · realistic    — known defect to fix (outlined to stand out)
+//   WIP       deep red · pill     — work-in-progress status capsule (light text)
+//   BUG       rose · square       — hard alert, must-fix defect
+//   Q&A       violet · pill       — question / answer exchange
+//   NOTE      blue · rounded      — neutral informational remark
+//   REVIEW    amber · rounded     — needs further review
+//   DEPRECATED grey · square      — archived / superseded (light text)
+//   PROGRESS  teal · pill         — ongoing progress
+//   PERISAGE  green · rounded     — owned by PERISAGE
+//   WARN      orange · realistic  — warning / caution
+//   TEST      lime · pill         — test-related content / cases
 function defaultItems() {
     return [
         {
@@ -61,34 +117,182 @@ function defaultItems() {
         {
             keyword: 'FIXME:',
             color: '#fdbfff',
-            borderColor: '#b070b4',
-            borderWidth: 0,
+            borderColor: '#b357b0',
+            borderWidth: 1,
             style: 'realistic',
             enabled: true,
         },
         {
             keyword: 'WIP:',
-            color: '#f24b4b',
-            borderColor: '#9e2d2d',
-            borderWidth: 0,
+            color: '#c93b3b',
+            borderColor: '#8f2424',
+            borderWidth: 1,
+            style: 'pill',
+            radius: 999,
+            enabled: true,
+        },
+        {
+            keyword: 'BUG:',
+            color: '#ffb3b3',
+            borderColor: '#c53030',
+            borderWidth: 1.5,
+            style: 'square',
+            enabled: true,
+        },
+        {
+            keyword: 'Q&A:',
+            color: '#d9c8ff',
+            borderColor: '#7658c9',
+            borderWidth: 1,
+            style: 'pill',
+            radius: 999,
+            enabled: true,
+        },
+        {
+            keyword: 'NOTE:',
+            color: '#bcd9ff',
+            borderColor: '#4f86c6',
+            borderWidth: 1,
+            style: 'rounded',
+            radius: 6,
+            enabled: true,
+        },
+        {
+            keyword: 'REVIEW:',
+            color: '#ffe58a',
+            borderColor: '#c79a1f',
+            borderWidth: 1.5,
+            style: 'rounded',
+            radius: 8,
+            enabled: true,
+        },
+        {
+            keyword: 'DEPRECATED:',
+            color: '#6b6b6b',
+            borderColor: '#4a4a4a',
+            borderWidth: 1,
+            style: 'square',
+            enabled: true,
+        },
+        {
+            keyword: 'PROGRESS:',
+            color: '#9be7d8',
+            borderColor: '#1f9d87',
+            borderWidth: 1,
+            style: 'pill',
+            radius: 999,
+            enabled: true,
+        },
+        {
+            keyword: 'PERISAGE:',
+            color: '#b7f0c2',
+            borderColor: '#2e9e5b',
+            borderWidth: 1.5,
+            style: 'rounded',
+            radius: 6,
+            enabled: true,
+        },
+        {
+            keyword: 'WARN:',
+            color: '#ffd0a6',
+            borderColor: '#d97706',
+            borderWidth: 1.5,
             style: 'realistic',
             enabled: true,
         },
-    ];
+        {
+            keyword: 'TEST:',
+            color: '#e0f78f',
+            borderColor: '#8ba31e',
+            borderWidth: 1,
+            style: 'pill',
+            radius: 999,
+            enabled: true,
+        },
+    ].map((item) => ({ ...item, preset: true }));
 }
+
+// Previous built-in look for presets whose style was later refined. Existing
+// items that still exactly match these values (i.e. were never customised by
+// the user) are upgraded to the new preset styling during seeding.
+const LEGACY_PRESET_STYLES = {
+    'FIXME:': { color: '#fdbfff', borderColor: '#b070b4', borderWidth: 0, style: 'realistic' },
+    'WIP:': { color: '#f24b4b', borderColor: '#9e2d2d', borderWidth: 0, style: 'realistic' },
+};
+
+// Used to classify legacy data.json entries (saved before the `preset` flag
+// existed) as built-in presets or custom highlighters, and to keep the two
+// groups separate in the settings panel.
+const BUILTIN_PRESET_KEY_SET = new Set(
+    defaultItems().map((item) => normalizeKeyword(item.keyword).toLowerCase())
+);
 
 /* =========================================================================
    Helpers
    ========================================================================= */
 
+// One-time migration for existing installs: append any built-in preset whose
+// keyword is not already configured (matched case-insensitively), keeping all
+// user customisations and custom items untouched. Built-in items that still
+// have their untouched legacy styling are upgraded to the refined preset look.
+function mergeBuiltinPresets(items) {
+    const presets = defaultItems();
+    const presetByKey = new Map(
+        presets.map((preset) => [normalizeKeyword(preset.keyword).toLowerCase(), preset])
+    );
+    const matchesLegacyStyle = (item, legacy) =>
+        item.color.toLowerCase() === legacy.color.toLowerCase() &&
+        item.borderColor.toLowerCase() === legacy.borderColor.toLowerCase() &&
+        clampBorderWidth(item.borderWidth) === clampBorderWidth(legacy.borderWidth) &&
+        normalizeStyle(item.style) === legacy.style;
+
+    let changed = false;
+    const merged = items.map((item) => {
+        const key = normalizeKeyword(item.keyword).toLowerCase();
+        const preset = presetByKey.get(key);
+        const legacyEntry = Object.entries(LEGACY_PRESET_STYLES).find(
+            ([legacyKey]) => normalizeKeyword(legacyKey).toLowerCase() === key
+        );
+        if (preset && legacyEntry && matchesLegacyStyle(item, legacyEntry[1])) {
+            changed = true;
+            return normalizeItem({ ...preset, enabled: item.enabled });
+        }
+        return item;
+    });
+
+    const seen = new Set(
+        merged.map((item) => normalizeKeyword(item.keyword).toLowerCase()).filter(Boolean)
+    );
+    for (const preset of presets) {
+        const key = normalizeKeyword(preset.keyword).toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        merged.push(normalizeItem(preset));
+        changed = true;
+    }
+    return { items: merged, changed };
+}
+
 function escapeRegExp(text) {
     return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Users may type "TODO" or "TODO:"; trailing colon(s) are stripped so both
-// "TODO" and "TODO:" (plus full-width "：") are matched by the same keyword.
+// A keyword is matched literally (trimmed, case-insensitive): presets store
+// their trailing colon ("TODO:"), while a custom keyword "TODO" matches "TODO"
+// as-is without implicitly requiring a colon. Trailing characters are never
+// stripped or appended during matching.
 function normalizeKeyword(raw) {
-    return String(raw || '').trim().replace(/[:：]+$/, '');
+    return String(raw || '').trim();
+}
+
+// Keyword endings that look like ordinary words/letters/numbers without a
+// closing symbol (e.g. "TODO", "bug", "待办"). The settings panel warns about
+// these because they can also appear in normal prose; adding ":" or any other
+// symbol clears the warning, and the user can explicitly ignore it.
+function keywordNeedsSymbolWarning(keyword) {
+    const value = normalizeKeyword(keyword);
+    if (!value) return false;
+    return /[\p{L}\p{N}_]$/u.test(value);
 }
 
 function normalizeStyle(style) {
@@ -130,6 +334,8 @@ function normalizeItem(raw) {
         style,
         radius: clampRadius(item.radius, defaultRadiusFor(style)),
         enabled: item.enabled !== false,
+        preset: item.preset === true,
+        ignoreKeywordWarning: item.ignoreKeywordWarning === true,
     };
 }
 
@@ -172,23 +378,37 @@ function buildMatcher(settings) {
         const item = normalizeItem(raw);
         if (!item.enabled) continue;
         const core = normalizeKeyword(item.keyword);
-        if (!core || seen.has(core)) continue;
-        seen.add(core);
+        const key = core.toLowerCase();
+        if (!core || seen.has(key)) continue;
+        seen.add(key);
         entries.push({ core, item });
     }
 
-    // Longer keywords first so "URGENT" wins over "URGE" if both are configured.
+    // Longer keywords first so "TODO:" wins over "TODO" if both are configured.
     entries.sort((a, b) => b.core.length - a.core.length);
 
     if (entries.length === 0) {
         return { regexp: null, test: null, entries };
     }
 
-    const alternatives = entries.map(({ core }) => `(${escapeRegExp(core)})`).join('|');
-    const source = `(?<![A-Za-z0-9_])(?:${alternatives})(?![A-Za-z0-9_])[:：]?`;
+    // Keywords are matched case-insensitively and literally as configured:
+    // a preset "TODO:" matches the exact text "TODO:" (no extra colon is
+    // appended or stripped), and a custom keyword "TODO" matches the standalone
+    // word "TODO". ASCII word-boundary guards are applied on each side only
+    // when that edge of the keyword is an ASCII word character, so "MYTODO:",
+    // "TODO_LIST" and "mytodo:" do not trigger while "TODO:" and custom
+    // "TODO" behave exactly as typed.
+    const WORD_CHAR_RE = /[A-Za-z0-9_]/;
+    const alternatives = entries
+        .map(({ core }) => {
+            const left = WORD_CHAR_RE.test(core[0]) ? '(?<![A-Za-z0-9_])' : '';
+            const right = WORD_CHAR_RE.test(core[core.length - 1]) ? '(?![A-Za-z0-9_])' : '';
+            return `${left}(${escapeRegExp(core)})${right}`;
+        })
+        .join('|');
     return {
-        regexp: new RegExp(source, 'g'),
-        test: new RegExp(source),
+        regexp: new RegExp(alternatives, 'gi'),
+        test: new RegExp(alternatives, 'i'),
         entries,
     };
 }
@@ -266,7 +486,9 @@ function collectTodosFromText(text, compiled) {
     let inFence = false;
     let fenceChar = '';
     let fenceLen = 0;
-    const matchRe = compiled && compiled.regexp ? new RegExp(compiled.regexp.source, 'g') : null;
+    const matchRe = compiled && compiled.regexp
+        ? new RegExp(compiled.regexp.source, compiled.regexp.flags.includes('g') ? compiled.regexp.flags : `${compiled.regexp.flags}g`)
+        : null;
 
     let currentHeading = {
         key: '__no_heading__',
@@ -400,10 +622,23 @@ function groupTodosByType(tree, compiled, savedOrder) {
     const byKey = new Map(present.map((bucket) => [bucket.key, bucket]));
     const ordered = [];
     const used = new Set();
+    const legacyOrderKey = (key) =>
+        String(key || '').replace(/[:：]+$/, '').toLowerCase();
     for (const key of Array.isArray(savedOrder) ? savedOrder : []) {
-        const bucket = byKey.get(key);
-        if (bucket && !used.has(key)) {
-            used.add(key);
+        let bucket = byKey.get(key) || null;
+        // Older versions stored type keys with trailing colons stripped
+        // (e.g. "TODO" for "TODO:"); keep that saved drag order working.
+        if (!bucket || used.has(bucket.key)) {
+            const legacy = legacyOrderKey(key);
+            bucket =
+                present.find(
+                    (candidate) =>
+                        !used.has(candidate.key) &&
+                        legacyOrderKey(candidate.key) === legacy
+                ) || null;
+        }
+        if (bucket && !used.has(bucket.key)) {
+            used.add(bucket.key);
             ordered.push(bucket);
         }
     }
@@ -492,7 +727,7 @@ function wrapTextNode(node, compiled) {
     if (!text || !compiled.test.test(text)) return;
 
     // Use a fresh global regex per text node so lastIndex never leaks.
-    const re = new RegExp(compiled.regexp.source, 'g');
+    const re = new RegExp(compiled.regexp.source, compiled.regexp.flags.includes('g') ? compiled.regexp.flags : `${compiled.regexp.flags}g`);
     const frag = document.createDocumentFragment();
     let last = 0;
     let m;
@@ -539,6 +774,10 @@ class TodoHighlighterSettingTab extends PluginSettingTab {
         super(app, plugin);
         this.plugin = plugin;
         this._popover = null;
+        // Presets are read-only until the user explicitly unlocks editing.
+        this.presetsUnlocked = false;
+        // Collapsible section state (custom first, presets second).
+        this.collapsedSections = { custom: false, presets: false };
     }
 
     display() {
@@ -547,55 +786,182 @@ class TodoHighlighterSettingTab extends PluginSettingTab {
         containerEl.empty();
         containerEl.addClass('cc-settings');
 
-        containerEl.createEl('h2', { text: 'Todo Highlighter' });
+        const titleRow = containerEl.createDiv({ cls: 'cc-settings-title-row' });
+        titleRow.createEl('h2', { text: 'Todo Highlighter' });
+        const loadedVersion =
+            this.plugin && this.plugin.manifest ? this.plugin.manifest.version : '';
+        if (loadedVersion) {
+            titleRow.createSpan({
+                cls: 'cc-settings-version',
+                text: `v${loadedVersion}`,
+                attr: { title: 'Loaded plugin version — fully reload Obsidian after updating plugin files' },
+            });
+        }
         containerEl.createEl('p', {
             cls: 'setting-item-description',
             text: 'Highlight keywords in notes without changing the text. Each highlighter has its own keyword, background color, border and style preset.',
         });
 
-        // Actions stay at the top so adding / resetting does not require scrolling.
-        new Setting(containerEl)
-            .setName('Highlighters')
-            .setDesc('Add a new custom highlighter or restore the built-in TODO / FIXME / WIP presets.')
-            .addButton((button) =>
-                button
-                    .setButtonText('Add highlighter')
-                    .setCta()
-                    .onClick(() => {
-                        this.plugin.settings.items.push({
-                            keyword: '',
-                            color: '#fff3a3',
-                            borderColor: '#9a8a3c',
-                            borderWidth: 0,
-                            style: 'rounded',
-                            radius: defaultRadiusFor('rounded'),
-                            enabled: true,
-                        });
-                        this.plugin.scheduleRefresh();
-                        this.display();
-                    })
-            )
-            .addButton((button) =>
-                button
-                    .setButtonText('Reset to defaults')
-                    .onClick(() => {
-                        this.plugin.settings.items = defaultItems();
-                        this.plugin.scheduleRefresh();
-                        this.display();
-                    })
-            );
+        const entries = this.plugin.settings.items.map((item, index) => ({ item, index }));
+        const presetEntries = entries.filter(({ item }) => item.preset === true);
+        const customEntries = entries.filter(({ item }) => item.preset !== true);
 
-        this.plugin.settings.items.forEach((item, index) => {
-            this.renderItem(containerEl, item, index);
+        // Both sections are collapsible; clicking the title area toggles the body.
+        const makeSection = (key, title, count, desc) => {
+            const section = containerEl.createDiv({ cls: `cc-section cc-section-${key}` });
+            const collapsed = this.collapsedSections[key] === true;
+            const header = section.createDiv({ cls: 'cc-section-header' });
+            const toggle = header.createDiv({
+                cls: 'cc-section-info cc-section-toggle',
+                attr: {
+                    role: 'button',
+                    tabindex: '0',
+                    'aria-expanded': String(!collapsed),
+                    title: collapsed ? 'Expand section' : 'Collapse section',
+                },
+            });
+            const titleRow = toggle.createDiv({ cls: 'cc-section-title-row' });
+            const chevron = titleRow.createSpan({ cls: 'cc-section-chevron' });
+            setIcon(chevron, 'chevron-right');
+            if (!collapsed) chevron.addClass('is-expanded');
+            titleRow.createSpan({ cls: 'cc-section-title', text: title });
+            titleRow.createSpan({ cls: 'cc-section-count', text: String(count) });
+            toggle.createDiv({ cls: 'cc-section-desc', text: desc });
+
+            const toggleSection = () => {
+                this.collapsedSections[key] = !this.collapsedSections[key];
+                this.display();
+            };
+            toggle.addEventListener('click', toggleSection);
+            toggle.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    toggleSection();
+                }
+            });
+
+            const actions = header.createDiv({ cls: 'cc-section-actions' });
+            const body = collapsed ? null : section.createDiv({ cls: 'cc-section-body' });
+            return { actions, body };
+        };
+
+        /* ---- Section 1: user-defined highlighters (always editable) ---- */
+        const custom = makeSection(
+            'custom',
+            'Custom highlighters',
+            customEntries.length,
+            'Your own highlighters are always editable. Use Add highlighter to create one right below; click this header to collapse or expand the section.'
+        );
+        const addBtn = custom.actions.createEl('button', {
+            cls: 'cc-section-btn is-cta',
+            attr: { type: 'button', 'aria-label': 'Add a new custom highlighter' },
         });
+        const addIcon = addBtn.createSpan({ cls: 'cc-section-btn-icon' });
+        setIcon(addIcon, 'plus');
+        addBtn.createSpan({ text: 'Add highlighter' });
+        addBtn.addEventListener('click', () => {
+            const newIndex = this.plugin.settings.items.length;
+            this.plugin.settings.items.push({
+                keyword: '',
+                color: '#fff3a3',
+                borderColor: '#9a8a3c',
+                borderWidth: 0,
+                style: 'rounded',
+                radius: defaultRadiusFor('rounded'),
+                enabled: true,
+                preset: false,
+                ignoreKeywordWarning: false,
+            });
+            // Reveal the section and bring the new card into view with focus on
+            // its keyword field so the user can start typing immediately.
+            this.collapsedSections.custom = false;
+            this.plugin.scheduleRefresh();
+            this.display();
+            const card = this.containerEl.querySelector(
+                `.cc-setting-card[data-index="${newIndex}"]`
+            );
+            if (!card) return;
+            if (typeof card.scrollIntoView === 'function') {
+                card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+            const keywordInput = card.querySelector('.cc-keyword-field input');
+            if (keywordInput) keywordInput.focus({ preventScroll: true });
+        });
+
+        if (custom.body) {
+            if (customEntries.length === 0) {
+                custom.body.createDiv({
+                    cls: 'cc-section-empty',
+                    text: 'No custom highlighters yet. Click Add highlighter to create one.',
+                });
+            } else {
+                for (const { item, index } of customEntries) {
+                    this.renderItem(custom.body, item, index, false);
+                }
+            }
+        }
+
+        /* ---- Section 2: built-in presets (locked by default) ---- */
+        const presets = makeSection(
+            'presets',
+            'Built-in presets',
+            presetEntries.length,
+            this.presetsUnlocked
+                ? 'Editing unlocked — changes apply immediately and are saved. Click Done to lock the presets again.'
+                : 'Locked: use each switch to enable or disable a preset. Click Edit presets to change keywords, colors, styles or delete presets.'
+        );
+        const resetBtn = presets.actions.createEl('button', {
+            cls: 'cc-section-btn',
+            attr: { type: 'button', title: 'Restore all built-in presets' },
+        });
+        const resetIcon = resetBtn.createSpan({ cls: 'cc-section-btn-icon' });
+        setIcon(resetIcon, 'rotate-ccw');
+        resetBtn.createSpan({ text: 'Reset to defaults' });
+        resetBtn.addEventListener('click', () => {
+            this.plugin.settings.items = defaultItems();
+            this.presetsUnlocked = false;
+            this.plugin.scheduleRefresh();
+            this.display();
+        });
+
+        const unlockBtn = presets.actions.createEl('button', {
+            cls: `cc-section-btn${this.presetsUnlocked ? ' is-active' : ''}`,
+            attr: {
+                type: 'button',
+                'aria-pressed': String(this.presetsUnlocked),
+                title: this.presetsUnlocked ? 'Lock built-in presets' : 'Unlock built-in presets for editing',
+            },
+        });
+        const unlockIcon = unlockBtn.createSpan({ cls: 'cc-section-btn-icon' });
+        setIcon(unlockIcon, this.presetsUnlocked ? 'check' : 'pencil');
+        unlockBtn.createSpan({ text: this.presetsUnlocked ? 'Done' : 'Edit presets' });
+        unlockBtn.addEventListener('click', () => {
+            this.presetsUnlocked = !this.presetsUnlocked;
+            this.display();
+        });
+
+        if (presets.body) {
+            if (presetEntries.length === 0) {
+                presets.body.createDiv({
+                    cls: 'cc-section-empty',
+                    text: 'No built-in presets. Click Reset to defaults above to restore them.',
+                });
+            } else {
+                for (const { item, index } of presetEntries) {
+                    this.renderItem(presets.body, item, index, !this.presetsUnlocked);
+                }
+            }
+        }
     }
 
     hide() {
         this.closeColorPopover();
+        this.presetsUnlocked = false;
     }
 
-    renderItem(containerEl, item, index) {
-        const card = containerEl.createDiv({ cls: 'cc-setting-card' });
+    renderItem(containerEl, item, index, locked = false) {
+        const card = containerEl.createDiv({ cls: `cc-setting-card${locked ? ' is-locked' : ''}` });
+        card.setAttribute('data-index', String(index));
 
         /* ---- Row 1: keyword + enable switch + delete ---- */
         const headRow = card.createDiv({ cls: 'cc-keyword-row' });
@@ -607,10 +973,21 @@ class TodoHighlighterSettingTab extends PluginSettingTab {
             attr: { type: 'text', placeholder: 'e.g. TODO:', spellcheck: 'false' },
         });
         keywordInput.value = item.keyword;
-        keywordInput.addEventListener('input', () => {
-            item.keyword = keywordInput.value;
-            this.plugin.scheduleRefresh();
-        });
+        keywordInput.disabled = locked;
+        let syncKeywordWarning = null;
+        if (locked) {
+            keywordInput.title = 'Preset locked — click Edit presets to modify';
+        } else {
+            keywordInput.addEventListener('input', () => {
+                this.closeColorPopover();
+                item.keyword = keywordInput.value;
+                // Editing the keyword clears an earlier "Ignore" acknowledgement
+                // so the warning is re-evaluated for the new value.
+                if (item.ignoreKeywordWarning) item.ignoreKeywordWarning = false;
+                if (syncKeywordWarning) syncKeywordWarning();
+                this.plugin.scheduleRefresh();
+            });
+        }
 
         const actions = headRow.createDiv({ cls: 'cc-card-actions' });
 
@@ -629,21 +1006,77 @@ class TodoHighlighterSettingTab extends PluginSettingTab {
         };
         syncToggle();
         toggle.addEventListener('click', () => {
+            this.closeColorPopover();
             item.enabled = item.enabled === false;
             syncToggle();
             this.plugin.scheduleRefresh();
         });
 
-        const deleteBtn = actions.createEl('button', {
-            cls: 'cc-icon-btn',
-            attr: { type: 'button', 'aria-label': 'Delete this highlighter', title: 'Delete this highlighter' },
-        });
-        setIcon(deleteBtn, 'trash-2');
-        deleteBtn.addEventListener('click', () => {
-            this.plugin.settings.items.splice(index, 1);
-            this.plugin.scheduleRefresh();
-            this.display();
-        });
+        if (!locked) {
+            const deleteBtn = actions.createEl('button', {
+                cls: 'cc-icon-btn',
+                attr: { type: 'button', 'aria-label': 'Delete this highlighter', title: 'Delete this highlighter' },
+            });
+            setIcon(deleteBtn, 'trash-2');
+            deleteBtn.addEventListener('click', () => {
+                this.plugin.settings.items.splice(index, 1);
+                this.plugin.scheduleRefresh();
+                this.display();
+            });
+        }
+
+        /* ---- Keyword delimiter warning (editable items only) ---- */
+        if (!locked) {
+            const warningEl = card.createDiv({
+                cls: 'cc-keyword-warning',
+                attr: { role: 'status', 'aria-live': 'polite' },
+            });
+            const warningIcon = warningEl.createSpan({ cls: 'cc-keyword-warning-icon' });
+            setIcon(warningIcon, 'alert-triangle');
+            const warningText = warningEl.createSpan({ cls: 'cc-keyword-warning-text' });
+            const warningActions = warningEl.createDiv({ cls: 'cc-keyword-warning-actions' });
+
+            const addColonBtn = warningActions.createEl('button', {
+                cls: 'cc-warning-btn is-primary',
+                text: 'Add colon',
+                attr: { type: 'button', title: 'Append “:” to the keyword' },
+            });
+            addColonBtn.addEventListener('click', () => {
+                const value = keywordInput.value.replace(/\s+$/, '');
+                if (!value || /[:：]$/.test(value)) return;
+                item.keyword = `${value}:`;
+                item.ignoreKeywordWarning = false;
+                keywordInput.value = item.keyword;
+                keywordInput.focus();
+                syncKeywordWarning();
+                this.plugin.scheduleRefresh();
+            });
+
+            const ignoreBtn = warningActions.createEl('button', {
+                cls: 'cc-warning-btn',
+                text: 'Ignore',
+                attr: { type: 'button', title: 'Keep this keyword as-is and hide this warning' },
+            });
+            ignoreBtn.addEventListener('click', () => {
+                item.ignoreKeywordWarning = true;
+                syncKeywordWarning();
+                this.plugin.scheduleRefresh();
+            });
+
+            syncKeywordWarning = () => {
+                const value = normalizeKeyword(item.keyword);
+                const show =
+                    keywordNeedsSymbolWarning(value) && item.ignoreKeywordWarning !== true;
+                warningEl.toggleClass('is-visible', show);
+                warningEl.setAttribute('aria-hidden', String(!show));
+                if (show) {
+                    warningText.setText(
+                        `Keyword “${value}” does not end with “:” or another symbol, so it will match the standalone text “${value}” (case-insensitive) anywhere in your notes. Add a trailing “:” or other symbol, or click Ignore if this is intentional.`
+                    );
+                }
+            };
+            syncKeywordWarning();
+        }
 
         /* ---- Row 2: appearance fields ---- */
         const grid = card.createDiv({ cls: 'cc-controls-grid' });
@@ -680,11 +1113,23 @@ class TodoHighlighterSettingTab extends PluginSettingTab {
         });
         radiusInput.value = String(clampRadius(item.radius, defaultRadiusFor(item.style)));
         radiusGroup.createSpan({ cls: 'cc-unit', text: 'px' });
+        const radiusStepper = this.buildNumberStepper(radiusGroup, radiusInput, {
+            min: MIN_RADIUS,
+            max: MAX_RADIUS,
+            step: 1,
+            label: 'corner radius',
+            onChange: (value) => {
+                item.radius = clampRadius(value, defaultRadiusFor(item.style));
+                this.plugin.scheduleRefresh();
+            },
+        });
 
         const syncRadiusState = () => {
             const supported = supportsCustomRadius(item.style);
             const enabled = item.enabled !== false;
-            radiusInput.disabled = !supported || !enabled;
+            const blocked = !supported || !enabled || locked;
+            radiusInput.disabled = blocked;
+            radiusStepper.setDisabled(blocked);
             radiusField.toggleClass('is-disabled', !supported);
             radiusField.setAttribute(
                 'title',
@@ -693,12 +1138,15 @@ class TodoHighlighterSettingTab extends PluginSettingTab {
         };
         syncRadiusState();
         radiusInput.addEventListener('input', () => {
+            this.closeColorPopover();
             if (!supportsCustomRadius(item.style)) return;
             item.radius = clampRadius(radiusInput.value, defaultRadiusFor(item.style));
+            radiusStepper.sync();
             this.plugin.scheduleRefresh();
         });
 
         select.addEventListener('change', () => {
+            this.closeColorPopover();
             item.style = normalizeStyle(select.value);
             // Switching presets resets the radius to that preset's default so
             // e.g. moving to Pill still yields a fully rounded pill.
@@ -739,22 +1187,207 @@ class TodoHighlighterSettingTab extends PluginSettingTab {
         });
         widthInput.value = String(clampBorderWidth(item.borderWidth));
         widthGroup.createSpan({ cls: 'cc-unit', text: 'px' });
+        const widthStepper = this.buildNumberStepper(widthGroup, widthInput, {
+            min: 0,
+            max: 8,
+            step: 1,
+            label: 'border width',
+            onChange: (value) => {
+                item.borderWidth = clampBorderWidth(value);
+                this.plugin.scheduleRefresh();
+            },
+        });
         widthInput.addEventListener('input', () => {
+            this.closeColorPopover();
             item.borderWidth = clampBorderWidth(widthInput.value);
+            widthStepper.sync();
             this.plugin.scheduleRefresh();
         });
 
         // Keep every field below the switch disabled while the highlighter is off.
         syncDisabledState = () => {
             const enabled = item.enabled !== false;
-            grid.toggleClass('is-disabled', !enabled);
-            select.disabled = !enabled;
-            widthInput.disabled = !enabled;
-            bgParts.swatch.disabled = !enabled;
-            borderParts.swatch.disabled = !enabled;
+            const blocked = !enabled || locked;
+            grid.toggleClass('is-disabled', blocked);
+            select.disabled = blocked;
+            widthInput.disabled = blocked;
+            widthStepper.setDisabled(blocked);
+            bgParts.swatch.disabled = blocked;
+            borderParts.swatch.disabled = blocked;
             syncRadiusState();
         };
         syncDisabledState();
+    }
+
+    // Compact vertical up/down stepper placed inside a .cc-number-group.
+    // Click / tap steps by one; holding repeats quickly after a short delay.
+    // Typing directly into the input stays fully supported.
+    buildNumberStepper(groupEl, inputEl, { min, max, step = 1, label, onChange }) {
+        const stepper = groupEl.createDiv({ cls: 'cc-number-stepper' });
+
+        let disabled = false;
+        let holdDelay = null;
+        let holdInterval = null;
+        let activePointerId = null;
+        let activeBtn = null;
+
+        const stopRepeat = () => {
+            if (holdDelay !== null) {
+                window.clearTimeout(holdDelay);
+                holdDelay = null;
+            }
+            if (holdInterval !== null) {
+                window.clearInterval(holdInterval);
+                holdInterval = null;
+            }
+            activePointerId = null;
+            activeBtn = null;
+            window.removeEventListener('pointerup', stopRepeat, true);
+            window.removeEventListener('pointercancel', stopRepeat, true);
+            window.removeEventListener('pointermove', onPointerMove, true);
+            window.removeEventListener('mouseup', stopRepeat, true);
+            window.removeEventListener('blur', stopRepeat);
+            document.removeEventListener('pointerup', stopRepeat, true);
+            document.removeEventListener('pointercancel', stopRepeat, true);
+            document.removeEventListener('mouseup', stopRepeat, true);
+        };
+
+        const onPointerMove = (event) => {
+            if (activePointerId === null || !activeBtn) return;
+            if (event.pointerId !== undefined && event.pointerId !== activePointerId) return;
+            const rect = activeBtn.getBoundingClientRect();
+            const pad = 4;
+            if (
+                event.clientX < rect.left - pad ||
+                event.clientX > rect.right + pad ||
+                event.clientY < rect.top - pad ||
+                event.clientY > rect.bottom + pad
+            ) {
+                stopRepeat();
+            }
+        };
+
+        const upBtn = stepper.createEl('button', {
+            cls: 'cc-step-btn cc-step-up',
+            attr: {
+                type: 'button',
+                'aria-label': `Increase ${label}`,
+                title: `Increase ${label} by ${step} (hold to repeat)`,
+            },
+        });
+        setIcon(upBtn, 'chevron-up');
+
+        const downBtn = stepper.createEl('button', {
+            cls: 'cc-step-btn cc-step-down',
+            attr: {
+                type: 'button',
+                'aria-label': `Decrease ${label}`,
+                title: `Decrease ${label} by ${step} (hold to repeat)`,
+            },
+        });
+        setIcon(downBtn, 'chevron-down');
+
+        const getValue = () => {
+            const raw = Number(inputEl.value);
+            return Number.isFinite(raw) ? raw : min;
+        };
+
+        const sync = () => {
+            if (disabled) stopRepeat();
+            const value = getValue();
+            upBtn.disabled = disabled || value >= max;
+            downBtn.disabled = disabled || value <= min;
+        };
+
+        const stepOnce = (delta) => {
+            if (disabled) return;
+            const base = getValue();
+            const next = Math.max(min, Math.min(max, base + delta * step));
+            if (next === base) {
+                sync();
+                return;
+            }
+            inputEl.value = String(next);
+            onChange(next);
+            sync();
+        };
+
+        const bindStepper = (btn, delta) => {
+            const startHold = () => {
+                // Immediate single step; only schedule auto-repeat for a real
+                // hold after the delay. Releasing before then leaves exactly
+                // one step and clears the pending timer.
+                stepOnce(delta);
+                if ((delta > 0 && upBtn.disabled) || (delta < 0 && downBtn.disabled)) return;
+                holdDelay = window.setTimeout(() => {
+                    holdDelay = null;
+                    holdInterval = window.setInterval(() => {
+                        if (disabled) {
+                            stopRepeat();
+                            return;
+                        }
+                        stepOnce(delta);
+                        if ((delta > 0 && upBtn.disabled) || (delta < 0 && downBtn.disabled)) {
+                            stopRepeat();
+                        }
+                    }, 55);
+                }, 350);
+            };
+
+            btn.addEventListener('pointerdown', (event) => {
+                if (event.button !== 0 || disabled) return;
+                event.preventDefault();
+                // Clear any previous hold first, then register release handlers
+                // so pointerup always cancels the delayed/continuous repeat.
+                stopRepeat();
+                activePointerId = event.pointerId;
+                activeBtn = btn;
+                window.addEventListener('pointerup', stopRepeat, true);
+                window.addEventListener('pointercancel', stopRepeat, true);
+                window.addEventListener('pointermove', onPointerMove, true);
+                window.addEventListener('mouseup', stopRepeat, true);
+                window.addEventListener('blur', stopRepeat);
+                document.addEventListener('pointerup', stopRepeat, true);
+                document.addEventListener('pointercancel', stopRepeat, true);
+                document.addEventListener('mouseup', stopRepeat, true);
+                startHold();
+            });
+
+            // Direct button listeners back up the window/document listeners: a
+            // release, cancel, lost capture, touch end or the pointer leaving
+            // the button always stops a pending/pending-repeat hold.
+            btn.addEventListener('pointerup', stopRepeat);
+            btn.addEventListener('pointercancel', stopRepeat);
+            btn.addEventListener('mouseup', stopRepeat);
+            btn.addEventListener('mouseleave', stopRepeat);
+            btn.addEventListener('lostpointercapture', stopRepeat);
+            btn.addEventListener('touchend', stopRepeat);
+            btn.addEventListener('touchcancel', stopRepeat);
+
+            // Keyboard activation (Enter/Space) and assistive clicks have
+            // detail === 0; pointer clicks are already handled on pointerdown.
+            btn.addEventListener('click', (event) => {
+                // Any click means the physical press has ended; make sure a
+                // pending/active repeat can never survive a release.
+                stopRepeat();
+                if (event.detail !== 0) return;
+                stepOnce(delta);
+            });
+
+            btn.addEventListener('contextmenu', (event) => event.preventDefault());
+        };
+
+        bindStepper(upBtn, 1);
+        bindStepper(downBtn, -1);
+        sync();
+
+        return {
+            sync,
+            setDisabled(value) {
+                disabled = value === true;
+                sync();
+            },
+        };
     }
 
     buildColorControl(control, getColor, setColor) {
@@ -773,6 +1406,7 @@ class TodoHighlighterSettingTab extends PluginSettingTab {
 
         swatch.addEventListener('click', (event) => {
             event.stopPropagation();
+            if (swatch.disabled) return;
             this.openColorPopover(swatch, getColor(), (color) => {
                 setColor(color);
                 sync();
@@ -827,26 +1461,45 @@ class TodoHighlighterSettingTab extends PluginSettingTab {
             this.closeColorPopover();
         });
 
-        const onPointerDown = (event) => {
-            if (pop.contains(event.target) || anchor.contains(event.target)) return;
+        const isInsidePopover = (event) => {
+            if (!event || !event.target) return true;
+            return pop.contains(event.target) || anchor.contains(event.target);
+        };
+        const onOutsideInteraction = (event) => {
+            if (isInsidePopover(event)) return;
+            // Dismiss without picking a color: the previously selected color
+            // stays untouched and the panel closes as soon as the user starts
+            // editing any other setting (pointer, mouse, touch or keyboard).
             this.closeColorPopover();
         };
         const onKeyDown = (event) => {
             if (event.key === 'Escape') this.closeColorPopover();
         };
 
-        // Defer registration so the click that opened the popover does not close it.
-        const timer = window.setTimeout(() => {
-            document.addEventListener('mousedown', onPointerDown, true);
-            document.addEventListener('keydown', onKeyDown, true);
-        }, 0);
+        // Registered synchronously: the pointerdown/mousedown that opened the
+        // popover has already finished dispatching, so it cannot re-close the
+        // panel, and there is no setTimeout gap during which interactions could
+        // slip through unobserved.
+        const listenTargets = [document];
+        const settingsRoot = this.containerEl;
+        if (settingsRoot && settingsRoot.addEventListener) listenTargets.push(settingsRoot);
+        const outsideEvents = ['pointerdown', 'mousedown', 'touchstart', 'focusin', 'click', 'input', 'change'];
+        for (const target of listenTargets) {
+            for (const type of outsideEvents) {
+                target.addEventListener(type, onOutsideInteraction, true);
+            }
+            target.addEventListener('keydown', onKeyDown, true);
+        }
 
         this._popover = {
             el: pop,
             cleanup: () => {
-                window.clearTimeout(timer);
-                document.removeEventListener('mousedown', onPointerDown, true);
-                document.removeEventListener('keydown', onKeyDown, true);
+                for (const target of listenTargets) {
+                    for (const type of outsideEvents) {
+                        target.removeEventListener(type, onOutsideInteraction, true);
+                    }
+                    target.removeEventListener('keydown', onKeyDown, true);
+                }
                 pop.remove();
             },
         };
@@ -1359,16 +2012,41 @@ module.exports = class TodoHighlighterPlugin extends Plugin {
 
     async loadSettings() {
         const saved = await this.loadData();
-        const source = saved && Array.isArray(saved.items) ? saved.items : defaultItems();
+        const hasSavedItems = Boolean(saved && Array.isArray(saved.items));
+        let items = (hasSavedItems ? saved.items : defaultItems()).map((raw) => {
+            const item = normalizeItem(raw);
+            // Legacy data.json entries predate the `preset` flag: classify
+            // them by whether the keyword is a built-in preset.
+            if (hasSavedItems && (!raw || typeof raw.preset !== 'boolean')) {
+                item.preset = BUILTIN_PRESET_KEY_SET.has(normalizeKeyword(item.keyword).toLowerCase());
+            }
+            return item;
+        });
+        const seedVersion = hasSavedItems
+            ? (saved && Number.isFinite(saved.presetSeedVersion) ? saved.presetSeedVersion : 1)
+            : PRESET_SEED_VERSION;
+
+        let shouldPersist = false;
+        if (seedVersion < PRESET_SEED_VERSION) {
+            const merged = mergeBuiltinPresets(items);
+            items = merged.items;
+            shouldPersist = merged.changed;
+        }
+
         this.settings = {
-            items: source.map(normalizeItem),
+            items,
             treeDismissed: saved && saved.treeDismissed === true,
             treeMode: saved && saved.treeMode === 'type' ? 'type' : 'heading',
             treeTypeOrder:
                 saved && Array.isArray(saved.treeTypeOrder)
                     ? saved.treeTypeOrder.filter((key) => typeof key === 'string' && key)
                     : [],
+            presetSeedVersion: PRESET_SEED_VERSION,
         };
+
+        if (shouldPersist || (hasSavedItems && seedVersion < PRESET_SEED_VERSION)) {
+            await this.saveSettings();
+        }
     }
 
     async saveSettings() {

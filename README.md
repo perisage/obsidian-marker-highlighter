@@ -1,19 +1,21 @@
 # Todo Highlighter
 
-An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:` and `WIP:` (and any custom keywords you add) with colored backgrounds, borders and style presets — **without changing the text of your notes**. All highlighting is purely a rendering decoration.
+An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:`, `Q&A:`, `NOTE:`, `REVIEW:`, `DEPRECATED:`, `PROGRESS:`, `PERISAGE:`, `WARN:`, `TEST:` (and any custom keywords you add) with colored backgrounds, borders and style presets — **without changing the text of your notes**. All highlighting is purely a rendering decoration.
 
 ## Features
 
 - **Keyword highlighting** in both Live Preview / Source mode and Reading view, without altering note content.
 - **Configurable per highlighter:**
-  - **Keyword** — matched case-sensitively with word-boundary protection; trailing `:` or `：` is optional (`TODO` matches `TODO`, `TODO:`, `TODO：`, but not `MYTODO` or `TODO_LIST`).
+  - **Keyword** — matched **literally and case-insensitively** exactly as configured, with ASCII word-boundary protection on each edge that is a word character. Presets include the trailing colon in their keyword, so `TODO:` matches `TODO:`, `todo:`, `Todo:` (and not plain `todo`, `MYTODO:` or `TODO_LIST`); a full-width `TODO：` only matches if you configure a keyword ending with `：`. A custom keyword without a trailing colon or symbol (e.g. `TODO`) matches the standalone text `TODO` as configured — no colon is silently appended or implied. All case variants share the same highlighter color/style and group together in Todo Tree; the badge shows the exact text matched in the note.
   - **Style preset** — `Realistic` (soft glow, asymmetric corners), `Rounded`, `Pill`, `Square`.
   - **Corner radius** — editable in `px` for `Rounded` and `Pill`; disabled (fixed shape) for `Realistic` and `Square`.
-  - **Background color** — circular color swatch with a built-in set of 10 preset colors plus a custom color picker.
+  - **Background color** — color swatch that opens a popover with 40 built-in preset colors, shown as compact squares (8 per row) covering pastels, vivid hues and deep tones, plus a custom color picker.
   - **Border color & width** — 0–8 `px`; `0` hides the border.
+  - **Numeric fields (corner radius, border width)** — type a value directly, or use the inline up/down stepper buttons: click or tap for ±1 px, press and hold to repeat quickly (repeat stops at the min/max limit and the button at a limit is disabled).
   - **Enable / disable switch** and **delete** per highlighter.
-- **Settings panel** with `Add highlighter` and `Reset to defaults` at the top.
-- **Disabled state** — switching a highlighter off disables all of its appearance controls below the switch.
+- **Settings panel** split into two clearly separated, **collapsible** sections (click a section header or its chevron to collapse or expand it):
+  - **Custom highlighters** (top) — your own highlighters, always editable. The **Add highlighter** button is in this section's header; clicking it expands the section if needed, adds a new card directly below the header, scrolls the card into view and focuses its keyword field so the new highlighter is immediately visible for editing. If a keyword ends with a letter/number instead of a colon or other symbol, the card shows a warning that it will match that bare text in prose; the warning disappears as soon as a trailing `:` (or any other symbol, e.g. `!`) is added. Click **Add colon** to append `:`, or **Ignore** to keep the keyword as-is intentionally (the acknowledgement is saved per highlighter and reset if the keyword is edited again). Presets and custom entries never mix, even if a custom keyword reuses a preset name.
+  - **Built-in presets** (below) — the twelve built-in highlighters. They are **locked by default**: each preset's enable/disable switch always works, but keyword, style, colors, border, radius and delete are disabled until you click **Edit presets** in the section header. Click **Done** (or close/reopen the settings) to lock them again. All presets are enabled by default. **Reset to defaults** in the header restores all twelve presets.
 - **Todo Tree sidebar view** — a right-sidebar tab with the Todo Tree icon (from Gruntfuggly/todo-tree, MIT) that lists every todo in the current note for all enabled built-in and custom highlighters:
   - **Two grouping modes**, switched from the toolbar (outline/tree icon = group by heading; Todo Tree icon = group by todo type):
     - **By heading** (default) — todos are grouped by their nearest Markdown heading and each heading starts collapsed; click a heading to expand or collapse its todos.
@@ -22,7 +24,24 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:` and `WIP:`
   - Clicking a todo jumps to that line in the editor.
   - Fenced code blocks and YAML frontmatter are ignored so code examples do not appear as todos.
   - The view updates live as you switch notes or edit. It opens automatically whenever the plugin loads and the tab is missing (first enable, plugin reload/update, re-enable) unless you closed the tab yourself; reopen it from the ribbon icon or the `Open Todo Tree` command.
-- Built-in defaults: `TODO:` (cyan), `FIXME:` (pink) and `WIP:` (red) in the realistic style.
+- **Built-in presets:**
+
+  | Keyword | Meaning | Background | Border | Style |
+  |---|---|---|---|---|
+  | `TODO:` | Default task (kept identical to the realistic `<mark>` look) | `#b1ffff` cyan | none | Realistic |
+  | `FIXME:` | Known defect to fix | `#fdbfff` pink | `#b357b0` 1px | Realistic |
+  | `WIP:` | Work in progress (status capsule, light text) | `#c93b3b` deep red | `#8f2424` 1px | Pill |
+  | `BUG:` | Defect / hard alert | `#ffb3b3` rose | `#c53030` 1.5px | Square |
+  | `Q&A:` | Question & answer | `#d9c8ff` violet | `#7658c9` 1px | Pill |
+  | `NOTE:` | Neutral informational remark | `#bcd9ff` blue | `#4f86c6` 1px | Rounded (6px) |
+  | `REVIEW:` | Needs further review | `#ffe58a` amber | `#c79a1f` 1.5px | Rounded (8px) |
+  | `DEPRECATED:` | Archived / superseded (light text) | `#6b6b6b` grey | `#4a4a4a` 1px | Square |
+  | `PROGRESS:` | Ongoing progress | `#9be7d8` teal | `#1f9d87` 1px | Pill |
+  | `PERISAGE:` | Owned by PERISAGE | `#b7f0c2` green | `#2e9e5b` 1.5px | Rounded (6px) |
+  | `WARN:` | Warning / caution | `#ffd0a6` orange | `#d97706` 1.5px | Realistic |
+  | `TEST:` | Test-related content / test cases | `#e0f78f` lime | `#8ba31e` 1px | Pill |
+
+  Existing installations receive the newly added presets once (only keywords not already configured are appended, so custom highlighters and user edits are preserved). Untouched `FIXME:` / `WIP:` items from older versions are upgraded to the refined styles, while customised items are left alone. `Reset to defaults` restores all twelve presets.
 
 ## Installation
 
@@ -50,7 +69,7 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:` and `WIP:`
   - Registers a Markdown post-processor that wraps matches in `<span>` elements in Reading view.
   - `TodoTreeView` (an `ItemView` registered as `todo-highlighter-tree`) scans the active note with `collectTodosFromText()`, grouping matches by nearest ATX heading and skipping frontmatter/fenced code; it listens to workspace/editor/vault events and rebuilds its tree live. Its tab/ribbon icon is a custom icon (`todo-highlighter-tree`) registered via Obsidian's `addIcon()` using the Gruntfuggly/todo-tree container SVG (MIT), recolored with `currentColor`; each todo carries a readable `summary` of the text after the keyword.
   - `groupTodosByType()` regroups the same scan result by enabled todo type using `settings.treeTypeOrder` (dragged order first, then alphabetical for new types); `treeMode` and `treeTypeOrder` are persisted in `data.json`.
-  - Stores settings in the plugin's `data.json`; changes are debounced, then applied to all open editors, re-rendered reading views, and refreshed Todo Tree panes.
+  - Stores settings in the plugin's `data.json`; changes are debounced, then applied to all open editors, re-rendered reading views, and refreshed Todo Tree panes. Each item carries a `preset` boolean so the settings panel can separate built-in presets from custom highlighters (legacy entries without the flag are classified by their keyword). `presetSeedVersion` in `data.json` tracks the one-time seeding of new built-in presets into existing installs.
 - **`styles.css`**
   - Defines the base `.cc-tag` decoration and the four style presets (`.cc-style-realistic`, `.cc-style-rounded`, `.cc-style-pill`, `.cc-style-square`).
   - Colors, border color/width and radius are passed per-match via inline CSS variables (`--cc-bg`, `--cc-fg`, `--cc-border-color`, `--cc-border-width`, `--cc-radius`).
