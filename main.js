@@ -368,6 +368,64 @@ function collectTodosFromText(text, compiled) {
 }
 
 /* =========================================================================
+   Todo Tree: grouping by todo type
+   ========================================================================= */
+
+function compareTodoTypeEntries(a, b) {
+    const ak = String(a.key || '').toLowerCase();
+    const bk = String(b.key || '').toLowerCase();
+    const primary = ak.localeCompare(bk, 'en', { sensitivity: 'base' });
+    if (primary !== 0) return primary;
+    return String(a.key || '').localeCompare(String(b.key || ''));
+}
+
+// Regroups the heading-based scan result by enabled todo type. Types present in
+// the note follow the user's saved order first; any new/unlisted type is
+// appended in alphabetical order (e.g. fixme, test, todo, wip).
+function groupTodosByType(tree, compiled, savedOrder) {
+    const buckets = new Map();
+    const entries = compiled && Array.isArray(compiled.entries) ? compiled.entries : [];
+    for (const entry of entries) {
+        buckets.set(entry.core, { key: entry.core, entry, items: [] });
+    }
+    const sourceGroups = tree && Array.isArray(tree.groups) ? tree.groups : [];
+    for (const group of sourceGroups) {
+        for (const item of group.items) {
+            const core = item.entry && item.entry.core;
+            const bucket = core ? buckets.get(core) : null;
+            if (bucket) bucket.items.push(item);
+        }
+    }
+    const present = Array.from(buckets.values()).filter((bucket) => bucket.items.length > 0);
+    const byKey = new Map(present.map((bucket) => [bucket.key, bucket]));
+    const ordered = [];
+    const used = new Set();
+    for (const key of Array.isArray(savedOrder) ? savedOrder : []) {
+        const bucket = byKey.get(key);
+        if (bucket && !used.has(key)) {
+            used.add(key);
+            ordered.push(bucket);
+        }
+    }
+    const rest = present.filter((bucket) => !used.has(bucket.key)).sort(compareTodoTypeEntries);
+    ordered.push(...rest);
+    return ordered;
+}
+
+// Move `fromKey` immediately before/after `toKey`; returns a new array.
+function moveTypeKey(order, fromKey, toKey, before) {
+    const list = Array.isArray(order) ? order.slice() : [];
+    const fromIdx = list.indexOf(fromKey);
+    if (fromIdx < 0 || fromKey === toKey) return list;
+    list.splice(fromIdx, 1);
+    let toIdx = list.indexOf(toKey);
+    if (toIdx < 0) return Array.isArray(order) ? order.slice() : [];
+    if (!before) toIdx += 1;
+    list.splice(toIdx, 0, fromKey);
+    return list;
+}
+
+/* =========================================================================
    Editor extension (Live Preview / Source mode)
    ========================================================================= */
 
@@ -810,9 +868,16 @@ class TodoTreeView extends ItemView {
         super(leaf);
         this.plugin = plugin;
         this.expandedHeadings = new Set();
+        // Types in "Group by todo type" are expanded by default; this set only
+        // tracks the ones the user explicitly collapsed.
+        this.collapsedTypes = new Set();
         this.rootExpanded = true;
         this._renderedPath = null;
         this._refreshTimer = null;
+        this._dragTypeKey = null;
+        this._suppressTypeClick = false;
+        this._currentTypeOrder = [];
+        this.modeButtons = null;
     }
 
     getViewType() {
@@ -837,6 +902,32 @@ class TodoTreeView extends ItemView {
         setIcon(titleIcon, TODO_TREE_ICON_ID);
         titleWrap.createSpan({ cls: 'todo-tree-title', text: 'Todo Tree' });
         this.countEl = titleWrap.createSpan({ cls: 'todo-tree-count', text: '0' });
+
+        const modeSwitch = toolbar.createDiv({ cls: 'todo-tree-mode-switch' });
+        const makeModeButton = (mode, iconName, label) => {
+            const btn = modeSwitch.createEl('button', {
+                cls: 'todo-tree-mode-btn',
+                attr: {
+                    type: 'button',
+                    'aria-label': label,
+                    title: label,
+                    'aria-pressed': 'false',
+                },
+            });
+            setIcon(btn, iconName);
+            btn.addEventListener('click', (event) => {
+                event.stopPropagation();
+                this.setGroupMode(mode);
+            });
+            return btn;
+        };
+        this.modeButtons = {
+            // Heading mode follows the note's outline structure; type mode
+            // groups todos by todo type, so it reuses the Todo Tree icon.
+            heading: makeModeButton('heading', 'list-tree', 'Group by heading'),
+            type: makeModeButton('type', TODO_TREE_ICON_ID, 'Group by todo type'),
+        };
+        this.syncModeButtons();
 
         const refreshBtn = toolbar.createEl('button', {
             cls: 'todo-tree-icon-button',
@@ -889,8 +980,34 @@ class TodoTreeView extends ItemView {
         }, delay);
     }
 
+    getGroupMode() {
+        return this.plugin.settings && this.plugin.settings.treeMode === 'type' ? 'type' : 'heading';
+    }
+
+    syncModeButtons() {
+        if (!this.modeButtons) return;
+        const mode = this.getGroupMode();
+        for (const key of ['heading', 'type']) {
+            const btn = this.modeButtons[key];
+            if (!btn) continue;
+            const active = key === mode;
+            btn.toggleClass('is-active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        }
+    }
+
+    setGroupMode(mode) {
+        const next = mode === 'type' ? 'type' : 'heading';
+        if (this.plugin.settings.treeMode !== next) {
+            this.plugin.settings.treeMode = next;
+            void this.plugin.saveSettings();
+        }
+        this.refreshTree();
+    }
+
     refreshTree() {
         if (!this.listEl) return;
+        this.syncModeButtons();
 
         const view = this.plugin.getCurrentMarkdownView();
         const file = view && view.file;
@@ -898,7 +1015,10 @@ class TodoTreeView extends ItemView {
         if (this._renderedPath !== (file ? file.path : null)) {
             this._renderedPath = file ? file.path : null;
             this.expandedHeadings.clear();
+            this.collapsedTypes.clear();
             this.rootExpanded = true;
+            this._currentTypeOrder = [];
+            this._dragTypeKey = null;
         }
 
         if (!file) {
@@ -951,6 +1071,13 @@ class TodoTreeView extends ItemView {
         if (!this.rootExpanded) return;
 
         const groupsEl = root.createDiv({ cls: 'todo-tree-children' });
+
+        if (this.getGroupMode() === 'type') {
+            this.renderTypeMode(groupsEl, tree, compiled);
+            return;
+        }
+        this._currentTypeOrder = [];
+
         for (const group of tree.groups) {
             const groupEl = groupsEl.createDiv({ cls: 'todo-tree-node todo-tree-heading-group' });
             const expanded = this.expandedHeadings.has(group.key);
@@ -991,6 +1118,126 @@ class TodoTreeView extends ItemView {
                 itemsEl.appendChild(this.createTodoRow(item));
             }
         }
+    }
+
+    renderTypeMode(groupsEl, tree, compiled) {
+        const typeGroups = groupTodosByType(
+            tree,
+            compiled,
+            this.plugin.settings ? this.plugin.settings.treeTypeOrder : []
+        );
+        this._currentTypeOrder = typeGroups.map((group) => group.key);
+
+        for (const group of typeGroups) {
+            const expanded = !this.collapsedTypes.has(group.key);
+            const groupEl = groupsEl.createDiv({ cls: 'todo-tree-node todo-tree-type-group' });
+            const row = groupEl.createDiv({ cls: 'todo-tree-row todo-tree-type-row' });
+            row.setAttribute('draggable', 'true');
+            row.dataset.typeKey = group.key;
+            row.title = 'Click to expand or collapse · Drag to reorder';
+
+            const chevron = row.createSpan({ cls: 'todo-tree-chevron' });
+            setIcon(chevron, 'chevron-right');
+            if (expanded) chevron.addClass('is-expanded');
+
+            const rawKeyword = String(group.entry.item.keyword || group.key).trim() || group.key;
+            const keyword = row.createSpan({
+                cls: `${tagClasses(group.entry.item)} todo-tree-type-keyword`,
+                text: rawKeyword,
+                attr: { title: rawKeyword },
+            });
+            keyword.setAttribute('style', buildInlineStyle(group.entry.item));
+            row.createSpan({ cls: 'todo-tree-badge', text: String(group.items.length) });
+
+            const handle = row.createSpan({
+                cls: 'todo-tree-drag-handle',
+                attr: { 'aria-hidden': 'true', title: 'Drag to reorder' },
+            });
+            setIcon(handle, 'grip-vertical');
+
+            row.addEventListener('click', () => {
+                if (this._suppressTypeClick) return;
+                if (this.collapsedTypes.has(group.key)) {
+                    this.collapsedTypes.delete(group.key);
+                } else {
+                    this.collapsedTypes.add(group.key);
+                }
+                this.refreshTree();
+            });
+            this.attachTypeDrag(row, group.key);
+
+            if (!expanded) continue;
+            const itemsEl = groupEl.createDiv({ cls: 'todo-tree-children todo-tree-items' });
+            for (const item of group.items) {
+                itemsEl.appendChild(this.createTodoRow(item));
+            }
+        }
+    }
+
+    attachTypeDrag(row, key) {
+        const clearIndicators = () => {
+            if (!this.listEl) return;
+            this.listEl.querySelectorAll('.todo-tree-type-row').forEach((el) => {
+                el.removeClass('is-dragging');
+                el.removeClass('is-drop-before');
+                el.removeClass('is-drop-after');
+            });
+        };
+
+        row.addEventListener('dragstart', (event) => {
+            if (!event.dataTransfer) return;
+            event.stopPropagation();
+            this._dragTypeKey = key;
+            this._suppressTypeClick = true;
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', key);
+            row.addClass('is-dragging');
+        });
+
+        row.addEventListener('dragend', () => {
+            this._dragTypeKey = null;
+            clearIndicators();
+            window.setTimeout(() => {
+                this._suppressTypeClick = false;
+            }, 80);
+        });
+
+        row.addEventListener('dragover', (event) => {
+            if (!this._dragTypeKey || this._dragTypeKey === key) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+            const rect = row.getBoundingClientRect();
+            const before = event.clientY < rect.top + rect.height / 2;
+            row.toggleClass('is-drop-before', before);
+            row.toggleClass('is-drop-after', !before);
+        });
+
+        row.addEventListener('dragleave', (event) => {
+            if (event.relatedTarget && row.contains(event.relatedTarget)) return;
+            row.removeClass('is-drop-before');
+            row.removeClass('is-drop-after');
+        });
+
+        row.addEventListener('drop', (event) => {
+            if (!this._dragTypeKey || this._dragTypeKey === key) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const rect = row.getBoundingClientRect();
+            const before = event.clientY < rect.top + rect.height / 2;
+            const fromKey = this._dragTypeKey;
+            this._dragTypeKey = null;
+            clearIndicators();
+            window.setTimeout(() => {
+                this._suppressTypeClick = false;
+            }, 120);
+
+            const nextOrder = moveTypeKey(this._currentTypeOrder, fromKey, key, before);
+            if (nextOrder.join('\u0000') === this._currentTypeOrder.join('\u0000')) return;
+            this._currentTypeOrder = nextOrder;
+            void this.plugin.setTodoTreeTypeOrder(nextOrder);
+            this.refreshTree();
+        });
     }
 
     createTodoRow(item) {
@@ -1116,11 +1363,33 @@ module.exports = class TodoHighlighterPlugin extends Plugin {
         this.settings = {
             items: source.map(normalizeItem),
             treeDismissed: saved && saved.treeDismissed === true,
+            treeMode: saved && saved.treeMode === 'type' ? 'type' : 'heading',
+            treeTypeOrder:
+                saved && Array.isArray(saved.treeTypeOrder)
+                    ? saved.treeTypeOrder.filter((key) => typeof key === 'string' && key)
+                    : [],
         };
     }
 
     async saveSettings() {
         await this.saveData(this.settings);
+    }
+
+    // Reorder types for "Group by todo type". Visible types are stored in the
+    // dragged order; previously saved but currently absent types keep their
+    // relative order after them so they do not jump back to alphabetical order.
+    setTodoTreeTypeOrder(order) {
+        const next = [];
+        const seen = new Set();
+        const add = (key) => {
+            if (typeof key !== 'string' || !key || seen.has(key)) return;
+            seen.add(key);
+            next.push(key);
+        };
+        for (const key of Array.isArray(order) ? order : []) add(key);
+        for (const key of this.settings.treeTypeOrder) add(key);
+        this.settings.treeTypeOrder = next;
+        return this.saveSettings();
     }
 
     /* ---- Todo Tree sidebar ---- */

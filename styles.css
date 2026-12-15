@@ -463,6 +463,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    flex: 1 1 auto;
     min-width: 0;
 }
 
@@ -637,7 +638,8 @@
     padding-left: 8px;
 }
 
-.todo-tree-keyword.cc-tag {
+.todo-tree-keyword.cc-tag,
+.todo-tree-type-keyword.cc-tag {
     display: inline-block;
     flex: 0 0 auto;
     margin: 0;
@@ -682,4 +684,95 @@
 .todo-tree-empty-icon svg {
     width: 24px;
     height: 24px;
+}
+
+/* ---- Todo Tree mode switch & type grouping ---- */
+
+.todo-tree-toolbar {
+    justify-content: flex-start;
+}
+
+.todo-tree-mode-switch {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+    padding: 2px;
+    border-radius: 6px;
+    background-color: var(--background-modifier-hover);
+}
+
+.todo-tree-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.todo-tree-mode-btn:hover {
+    color: var(--text-normal);
+}
+
+.todo-tree-mode-btn.is-active {
+    background-color: var(--background-primary);
+    color: var(--text-normal);
+    box-shadow: var(--shadow-s, 0 1px 2px rgba(0, 0, 0, 0.15));
+}
+
+.todo-tree-mode-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+.todo-tree-type-row {
+    gap: 8px;
+}
+
+.todo-tree-type-keyword.cc-tag {
+    margin-right: auto;
+    max-width: 58%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.todo-tree-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    color: var(--text-faint);
+    opacity: 0.55;
+    cursor: grab;
+}
+
+.todo-tree-type-row:hover .todo-tree-drag-handle {
+    opacity: 1;
+    color: var(--text-muted);
+}
+
+.todo-tree-drag-handle svg {
+    width: 14px;
+    height: 14px;
+}
+
+.todo-tree-type-row.is-dragging {
+    opacity: 0.4;
+}
+
+.todo-tree-type-row.is-drop-before {
+    box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+
+.todo-tree-type-row.is-drop-after {
+    box-shadow: inset 0 -2px 0 var(--interactive-accent);
 }

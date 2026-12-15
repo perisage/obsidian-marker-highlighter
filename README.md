@@ -15,7 +15,9 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:` and `WIP:`
 - **Settings panel** with `Add highlighter` and `Reset to defaults` at the top.
 - **Disabled state** — switching a highlighter off disables all of its appearance controls below the switch.
 - **Todo Tree sidebar view** — a right-sidebar tab with the Todo Tree icon (from Gruntfuggly/todo-tree, MIT) that lists every todo in the current note for all enabled built-in and custom highlighters:
-  - Todos are grouped by their nearest Markdown heading; click a heading to expand or collapse its todos.
+  - **Two grouping modes**, switched from the toolbar (outline/tree icon = group by heading; Todo Tree icon = group by todo type):
+    - **By heading** (default) — todos are grouped by their nearest Markdown heading and each heading starts collapsed; click a heading to expand or collapse its todos.
+    - **By type** — todos are grouped by todo type (built-in and custom, enabled types present in the note only). Type groups are expanded by default and clicking a type header collapses it. Types are ordered alphabetically by default (e.g. `FIXME`, `Test`, `TODO`, `WIP`); drag a type row (grip handle on the right) to move it before or after another type. The custom order is saved in `data.json` and restored across notes and sessions.
   - Each row shows a colored keyword badge (using that highlighter's background, border and style) followed by a one-line, ellipsis-truncated summary of the original text after the keyword (inline Markdown markers are stripped; hover shows the full remainder).
   - Clicking a todo jumps to that line in the editor.
   - Fenced code blocks and YAML frontmatter are ignored so code examples do not appear as todos.
@@ -39,7 +41,7 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:` and `WIP:`
 - Keywords are highlighted automatically as you type or read. Because decorations are applied at render time, toggling the plugin off removes all highlighting immediately and your notes stay untouched.
 - Colors are chosen automatically for readable text contrast based on the background color.
 - Multiple highlighters are supported; if one keyword is a prefix of another, the longer keyword wins.
-- **Todo Tree** lives in the right sidebar. Click a heading row to reveal the todos under it; click any todo to move the cursor there. If you close the tab, use the ribbon icon (the same Todo Tree icon) or the `Open Todo Tree` command to reopen it.
+- **Todo Tree** lives in the right sidebar. Use the toolbar toggle to switch between grouping by heading and grouping by todo type. In either mode, click a group row to expand/collapse it and click any todo to move the cursor there; in the type mode, drag a type row to reorder the groups. If you close the tab, use the ribbon icon (the same Todo Tree icon) or the `Open Todo Tree` command to reopen it.
 
 ## How it works
 
@@ -47,6 +49,7 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:` and `WIP:`
   - Builds a single combined regular expression from all enabled keywords and uses a CodeMirror 6 `MatchDecorator` + `Decoration.mark` to style matches in Live Preview / Source mode.
   - Registers a Markdown post-processor that wraps matches in `<span>` elements in Reading view.
   - `TodoTreeView` (an `ItemView` registered as `todo-highlighter-tree`) scans the active note with `collectTodosFromText()`, grouping matches by nearest ATX heading and skipping frontmatter/fenced code; it listens to workspace/editor/vault events and rebuilds its tree live. Its tab/ribbon icon is a custom icon (`todo-highlighter-tree`) registered via Obsidian's `addIcon()` using the Gruntfuggly/todo-tree container SVG (MIT), recolored with `currentColor`; each todo carries a readable `summary` of the text after the keyword.
+  - `groupTodosByType()` regroups the same scan result by enabled todo type using `settings.treeTypeOrder` (dragged order first, then alphabetical for new types); `treeMode` and `treeTypeOrder` are persisted in `data.json`.
   - Stores settings in the plugin's `data.json`; changes are debounced, then applied to all open editors, re-rendered reading views, and refreshed Todo Tree panes.
 - **`styles.css`**
   - Defines the base `.cc-tag` decoration and the four style presets (`.cc-style-realistic`, `.cc-style-rounded`, `.cc-style-pill`, `.cc-style-square`).
