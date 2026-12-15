@@ -1,9 +1,9 @@
 {
     "id": "todo-highlighter",
     "name": "Todo Highlighter",
-    "version": "1.3.1",
+    "version": "1.4.2",
     "minAppVersion": "1.5.0",
-    "description": "Highlight TODO:, FIXME:, WIP and custom keywords with configurable colors, borders and style presets without changing note text.",
+    "description": "Highlight TODO:, FIXME:, WIP and custom keywords with configurable colors, borders and style presets, plus a Todo Tree sidebar view with content previews.",
     "author": "PeriSage",
     "isDesktopOnly": false
 }

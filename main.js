@@ -1,10 +1,23 @@
-const { Plugin, PluginSettingTab, Setting, MarkdownView, setIcon } = require('obsidian');
+const { Plugin, PluginSettingTab, Setting, MarkdownView, ItemView, setIcon, addIcon } = require('obsidian');
 const { ViewPlugin, MatchDecorator, Decoration } = require('@codemirror/view');
 const { StateEffect } = require('@codemirror/state');
 
 /* =========================================================================
    Defaults & constants
    ========================================================================= */
+
+// Right-sidebar view type for the Todo Tree pane.
+const VIEW_TYPE_TODO_TREE = 'todo-highlighter-tree';
+
+// Tree/check icon from Gruntfuggly/todo-tree (MIT, Copyright (c) Nigel Scott),
+// recolored with currentColor so it follows the Obsidian theme.
+// Obsidian wraps custom icons in an outer <svg viewBox="0 0 100 100">, so the
+// inner <svg> must fill 100x100 and map the original 24x24 artwork into it.
+const TODO_TREE_ICON_ID = 'todo-highlighter-tree';
+const TODO_TREE_ICON_SVG = `<svg x="0" y="0" width="100" height="100" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M10.5268 1.22702C9.9895 1.4678 9.2269 2.20732 8.91492 2.79206C8.75894 3.08443 8.58562 3.13603 7.61503 3.08443C6.28048 3.01564 5.50054 3.30801 4.72061 4.18512C4.02733 4.97624 3.76736 6.00813 3.99267 7.00563L4.18332 7.77955L3.35139 8.50188C1.27156 10.3077 1.65287 13.541 4.07933 14.6589C4.56462 14.8996 5.10191 15.0888 5.27523 15.0888C5.43122 15.0888 5.70853 15.364 5.89918 15.6907C6.48846 16.671 8.30831 17.1354 9.48688 16.6023C10.0068 16.3615 10.1455 16.4991 10.4401 17.4794C10.6654 18.3221 10.2321 20.3859 9.50421 21.8305L8.91492 23H12.0347C14.4611 23 15 23 15 23L14.41 21.8305C13.68 20.39 13.6292 19.6979 13.4732 18.4253C13.3865 17.5998 13.4212 17.2386 13.6292 16.8258C13.9065 16.2927 13.9238 16.2927 14.4265 16.5507C15.605 17.1526 17.4769 16.7054 18.1008 15.6907C18.2915 15.364 18.5688 15.0888 18.7248 15.0888C18.8981 15.0888 19.4354 14.8996 19.9207 14.6589C22.3471 13.541 22.7284 10.3077 20.6486 8.50188L19.8167 7.77955L20.0073 7.00563C20.2326 6.00813 19.9727 4.97624 19.2794 4.18512C18.4995 3.30801 17.7195 3.01564 16.4023 3.08443C15.3277 3.13603 15.2757 3.11883 14.9638 2.62008C14.5478 1.93215 13.9238 1.39901 13.3346 1.17543C12.6586 0.917456 11.1507 0.951852 10.5268 1.22702Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="bevel"/>
+<path d="M7 9.5L10.5 13L16.5 7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+</svg>`;
 
 const STYLE_PRESETS = ['realistic', 'rounded', 'square', 'pill'];
 
@@ -187,6 +200,171 @@ function resolveEntry(compiled, match) {
         }
     }
     return null;
+}
+
+/* =========================================================================
+   Todo Tree data collection
+   ========================================================================= */
+
+const ATX_HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
+
+function stripInlineMarkdown(text) {
+    return String(text || '')
+        .replace(/!\[\[([^\]]+)\]\]/g, '$1')
+        .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
+        .replace(/\[\[([^\]]+)\]\]/g, '$1')
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/`([^`]*)`/g, '$1')
+        .replace(/\*\*(.*?)\*\*/g, '$1')
+        .replace(/__(.*?)__/g, '$1')
+        .replace(/~~(.*?)~~/g, '$1')
+        .replace(/\s+#+\s*$/, '')
+        .trim();
+}
+
+// Readable one-line summary of the text following a todo keyword: inline
+// Markdown syntax is removed and whitespace collapsed so the sidebar can
+// truncate it with an ellipsis.
+function summarizeTodoRest(raw) {
+    return stripInlineMarkdown(raw).replace(/\s+/g, ' ').trim();
+}
+
+function parseHeadingLine(line) {
+    const m = ATX_HEADING_RE.exec(line);
+    if (!m) return null;
+    let raw = m[2] || '';
+    raw = raw.replace(/[ \t]+#+[ \t]*$/, '');
+    if (/^#+$/.test(raw)) raw = '';
+    return {
+        level: m[1].length,
+        text: stripInlineMarkdown(raw) || '(Untitled heading)',
+    };
+}
+
+function findFrontmatterEnd(lines) {
+    if (!lines.length || !/^---\s*$/.test(lines[0])) return -1;
+    for (let i = 1; i < lines.length; i++) {
+        if (/^(---|\.\.\.)\s*$/.test(lines[i])) return i;
+    }
+    return -1;
+}
+
+// Collects todos from a note, grouped by the nearest preceding Markdown
+// heading. Fenced code blocks and YAML frontmatter are skipped so example
+// snippets do not pollute the tree. Uses the same compiled matcher as the
+// editor/reading-view highlighting, so custom and built-in keywords behave
+// identically.
+function collectTodosFromText(text, compiled) {
+    const lines = String(text || '').split(/\r?\n/);
+    const groups = [];
+    const groupByKey = new Map();
+    const headingOccurrences = new Map();
+    let total = 0;
+
+    const frontmatterEnd = findFrontmatterEnd(lines);
+    let inFence = false;
+    let fenceChar = '';
+    let fenceLen = 0;
+    const matchRe = compiled && compiled.regexp ? new RegExp(compiled.regexp.source, 'g') : null;
+
+    let currentHeading = {
+        key: '__no_heading__',
+        level: 0,
+        text: 'No heading',
+        line: -1,
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+
+        if (i <= frontmatterEnd) continue;
+
+        if (inFence) {
+            const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+            if (close && close[1][0] === fenceChar && close[1].length >= fenceLen) {
+                inFence = false;
+                fenceChar = '';
+                fenceLen = 0;
+            }
+            continue;
+        }
+
+        const fenceOpen = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+        if (fenceOpen) {
+            inFence = true;
+            fenceChar = fenceOpen[1][0];
+            fenceLen = fenceOpen[1].length;
+            continue;
+        }
+
+        const heading = parseHeadingLine(line);
+        if (heading) {
+            const occKey = `${heading.level}:${heading.text}`;
+            const ordinal = headingOccurrences.get(occKey) || 0;
+            headingOccurrences.set(occKey, ordinal + 1);
+            currentHeading = {
+                key: `h:${occKey}:${ordinal}`,
+                level: heading.level,
+                text: heading.text,
+                line: i,
+            };
+        }
+
+        if (!compiled || !compiled.regexp || !matchRe) continue;
+        if (compiled.test && !compiled.test.test(line)) continue;
+
+        const re = matchRe;
+        re.lastIndex = 0;
+        const matches = [];
+        let m;
+        while ((m = re.exec(line)) !== null) {
+            const entry = resolveEntry(compiled, m);
+            if (entry) {
+                matches.push({
+                    index: m.index,
+                    end: re.lastIndex,
+                    matched: m[0],
+                    entry,
+                });
+            }
+            if (m[0] === '') re.lastIndex++;
+        }
+        if (matches.length === 0) continue;
+
+        let group = groupByKey.get(currentHeading.key);
+        if (!group) {
+            group = {
+                key: currentHeading.key,
+                level: currentHeading.level,
+                text: currentHeading.text,
+                line: currentHeading.line,
+                items: [],
+            };
+            groupByKey.set(currentHeading.key, group);
+            groups.push(group);
+        }
+
+        for (let k = 0; k < matches.length; k++) {
+            const cur = matches[k];
+            const next = matches[k + 1];
+            const rest = line
+                .slice(cur.end, next ? next.index : line.length)
+                .trim();
+            group.items.push({
+                line: i,
+                ch: cur.index,
+                matched: cur.matched,
+                rest,
+                summary: summarizeTodoRest(rest),
+                entry: cur.entry,
+                fullLine: line.trim(),
+            });
+            total++;
+        }
+    }
+
+    return { groups, total };
 }
 
 /* =========================================================================
@@ -624,6 +802,240 @@ class TodoHighlighterSettingTab extends PluginSettingTab {
 }
 
 /* =========================================================================
+   Todo Tree right-sidebar view
+   ========================================================================= */
+
+class TodoTreeView extends ItemView {
+    constructor(leaf, plugin) {
+        super(leaf);
+        this.plugin = plugin;
+        this.expandedHeadings = new Set();
+        this.rootExpanded = true;
+        this._renderedPath = null;
+        this._refreshTimer = null;
+    }
+
+    getViewType() {
+        return VIEW_TYPE_TODO_TREE;
+    }
+
+    getDisplayText() {
+        return 'Todo Tree';
+    }
+
+    getIcon() {
+        return TODO_TREE_ICON_ID;
+    }
+
+    async onOpen() {
+        this.contentEl.empty();
+        this.contentEl.addClass('todo-tree-view');
+
+        const toolbar = this.contentEl.createDiv({ cls: 'todo-tree-toolbar' });
+        const titleWrap = toolbar.createDiv({ cls: 'todo-tree-title-wrap' });
+        const titleIcon = titleWrap.createSpan({ cls: 'todo-tree-title-icon' });
+        setIcon(titleIcon, TODO_TREE_ICON_ID);
+        titleWrap.createSpan({ cls: 'todo-tree-title', text: 'Todo Tree' });
+        this.countEl = titleWrap.createSpan({ cls: 'todo-tree-count', text: '0' });
+
+        const refreshBtn = toolbar.createEl('button', {
+            cls: 'todo-tree-icon-button',
+            attr: {
+                type: 'button',
+                'aria-label': 'Refresh Todo Tree',
+                title: 'Refresh Todo Tree',
+            },
+        });
+        setIcon(refreshBtn, 'refresh-cw');
+        refreshBtn.addEventListener('click', () => this.refreshTree());
+
+        this.listEl = this.contentEl.createDiv({ cls: 'todo-tree-list' });
+
+        this.registerEvent(
+            this.app.workspace.on('active-leaf-change', () => this.scheduleRefresh(30))
+        );
+        this.registerEvent(
+            this.app.workspace.on('file-open', () => this.scheduleRefresh(30))
+        );
+        this.registerEvent(
+            this.app.workspace.on('editor-change', () => this.scheduleRefresh(250))
+        );
+        this.registerEvent(
+            this.app.vault.on('modify', (file) => {
+                const view = this.plugin.getCurrentMarkdownView();
+                if (view && view.file === file) this.scheduleRefresh(200);
+            })
+        );
+        this.registerEvent(
+            this.app.metadataCache.on('changed', (file) => {
+                const view = this.plugin.getCurrentMarkdownView();
+                if (view && view.file === file) this.scheduleRefresh(250);
+            })
+        );
+
+        this.refreshTree();
+    }
+
+    onClose() {
+        if (this._refreshTimer) window.clearTimeout(this._refreshTimer);
+        this._refreshTimer = null;
+    }
+
+    scheduleRefresh(delay = 150) {
+        if (this._refreshTimer) window.clearTimeout(this._refreshTimer);
+        this._refreshTimer = window.setTimeout(() => {
+            this._refreshTimer = null;
+            this.refreshTree();
+        }, delay);
+    }
+
+    refreshTree() {
+        if (!this.listEl) return;
+
+        const view = this.plugin.getCurrentMarkdownView();
+        const file = view && view.file;
+
+        if (this._renderedPath !== (file ? file.path : null)) {
+            this._renderedPath = file ? file.path : null;
+            this.expandedHeadings.clear();
+            this.rootExpanded = true;
+        }
+
+        if (!file) {
+            this.countEl.setText('0');
+            this.renderEmpty('No active Markdown note.', 'file-question');
+            return;
+        }
+
+        const compiled = this.plugin.runtime ? this.plugin.runtime.compiled : null;
+        if (!compiled || !compiled.entries || compiled.entries.length === 0) {
+            this.countEl.setText('0');
+            this.renderEmpty('No highlighters enabled.', TODO_TREE_ICON_ID);
+            return;
+        }
+
+        const text =
+            typeof view.getViewData === 'function'
+                ? view.getViewData()
+                : view.editor
+                  ? view.editor.getValue()
+                  : '';
+        const tree = collectTodosFromText(text, compiled);
+        this.countEl.setText(String(tree.total));
+
+        if (tree.total === 0) {
+            this.renderEmpty('No todos in this note.', TODO_TREE_ICON_ID);
+            return;
+        }
+
+        this.listEl.empty();
+        const root = this.listEl.createDiv({ cls: 'todo-tree-node todo-tree-root-node' });
+
+        const rootRow = root.createDiv({ cls: 'todo-tree-row todo-tree-root-row' });
+        const rootChevron = rootRow.createSpan({ cls: 'todo-tree-chevron' });
+        setIcon(rootChevron, 'chevron-right');
+        if (this.rootExpanded) rootChevron.addClass('is-expanded');
+        const fileIcon = rootRow.createSpan({ cls: 'todo-tree-file-icon' });
+        setIcon(fileIcon, 'file-text');
+        rootRow.createSpan({
+            cls: 'todo-tree-root-label',
+            text: file.basename,
+            attr: { title: file.path },
+        });
+        rootRow.createSpan({ cls: 'todo-tree-badge', text: String(tree.total) });
+        rootRow.addEventListener('click', () => {
+            this.rootExpanded = !this.rootExpanded;
+            this.refreshTree();
+        });
+
+        if (!this.rootExpanded) return;
+
+        const groupsEl = root.createDiv({ cls: 'todo-tree-children' });
+        for (const group of tree.groups) {
+            const groupEl = groupsEl.createDiv({ cls: 'todo-tree-node todo-tree-heading-group' });
+            const expanded = this.expandedHeadings.has(group.key);
+
+            const headingRow = groupEl.createDiv({ cls: 'todo-tree-row todo-tree-heading-row' });
+            const chevron = headingRow.createSpan({ cls: 'todo-tree-chevron' });
+            setIcon(chevron, 'chevron-right');
+            if (expanded) chevron.addClass('is-expanded');
+
+            if (group.level > 0) {
+                headingRow.createSpan({
+                    cls: 'todo-tree-heading-level',
+                    text: `H${group.level}`,
+                });
+            }
+            headingRow.createSpan({
+                cls: 'todo-tree-heading-text',
+                text: group.text,
+                attr: { title: group.text },
+            });
+            headingRow.createSpan({
+                cls: 'todo-tree-badge',
+                text: String(group.items.length),
+            });
+            headingRow.addEventListener('click', () => {
+                if (this.expandedHeadings.has(group.key)) {
+                    this.expandedHeadings.delete(group.key);
+                } else {
+                    this.expandedHeadings.add(group.key);
+                }
+                this.refreshTree();
+            });
+
+            if (!expanded) continue;
+
+            const itemsEl = groupEl.createDiv({ cls: 'todo-tree-children todo-tree-items' });
+            for (const item of group.items) {
+                itemsEl.appendChild(this.createTodoRow(item));
+            }
+        }
+    }
+
+    createTodoRow(item) {
+        const row = document.createElement('div');
+        row.className = 'todo-tree-row todo-tree-item-row';
+        row.setAttribute('role', 'button');
+        row.tabIndex = 0;
+        row.title = item.fullLine || `${item.matched} ${item.rest}`.trim();
+
+        const keyword = document.createElement('span');
+        keyword.className = `${tagClasses(item.entry.item)} todo-tree-keyword`;
+        keyword.setAttribute('style', buildInlineStyle(item.entry.item));
+        keyword.textContent = item.matched;
+        row.appendChild(keyword);
+
+        const content = document.createElement('span');
+        content.className = 'todo-tree-content';
+        content.textContent = item.summary || '';
+        if (item.summary) content.title = item.rest || item.summary;
+        row.appendChild(content);
+
+        const jump = () => {
+            const view = this.plugin.getCurrentMarkdownView();
+            if (view) this.plugin.revealInEditor(view, item.line, item.ch);
+        };
+        row.addEventListener('click', jump);
+        row.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                jump();
+            }
+        });
+        return row;
+    }
+
+    renderEmpty(message, iconName) {
+        this.listEl.empty();
+        const empty = this.listEl.createDiv({ cls: 'todo-tree-empty' });
+        const icon = empty.createDiv({ cls: 'todo-tree-empty-icon' });
+        setIcon(icon, iconName);
+        empty.createSpan({ text: message });
+    }
+}
+
+/* =========================================================================
    Plugin
    ========================================================================= */
 
@@ -631,6 +1043,7 @@ module.exports = class TodoHighlighterPlugin extends Plugin {
     async onload() {
         await this.loadSettings();
 
+        addIcon(TODO_TREE_ICON_ID, TODO_TREE_ICON_SVG);
         this.runtime = { compiled: buildMatcher(this.settings) };
         this.registerEditorExtension(buildEditorExtension(this.runtime));
 
@@ -638,17 +1051,147 @@ module.exports = class TodoHighlighterPlugin extends Plugin {
             decorateReadingView(el, this.runtime.compiled);
         });
 
+        this.lastMarkdownView = this.app.workspace.getActiveViewOfType(MarkdownView);
+        this.registerEvent(
+            this.app.workspace.on('active-leaf-change', (leaf) => {
+                if (leaf && leaf.view instanceof MarkdownView) {
+                    this.lastMarkdownView = leaf.view;
+                }
+            })
+        );
+
+        this.registerView(VIEW_TYPE_TODO_TREE, (leaf) => new TodoTreeView(leaf, this));
+        this.addRibbonIcon(TODO_TREE_ICON_ID, 'Open Todo Tree', () => {
+            void this.activateView();
+        });
+        this.addCommand({
+            id: 'open-todo-tree',
+            name: 'Open Todo Tree',
+            callback: () => {
+                void this.activateView();
+            },
+        });
+
         this.addSettingTab(new TodoHighlighterSettingTab(this.app, this));
+
+        // Auto-open the Todo Tree when the plugin loads and the tab is missing
+        // (first install, plugin reload/update, re-enable) unless the user
+        // deliberately closed the tab. `layout-change` detection is only armed
+        // after the layout has finished restoring so startup/shutdown never
+        // counts as a user close.
+        this._treeReady = false;
+        this._hadTreeLeaf = false;
+        this.registerEvent(
+            this.app.workspace.on('layout-change', () => {
+                if (!this._treeReady) return;
+                const hasTree = this.app.workspace.getLeavesOfType(VIEW_TYPE_TODO_TREE).length > 0;
+                if (hasTree) {
+                    this._hadTreeLeaf = true;
+                    if (this.settings.treeDismissed) {
+                        this.settings.treeDismissed = false;
+                        void this.saveSettings();
+                    }
+                } else if (this._hadTreeLeaf) {
+                    this._hadTreeLeaf = false;
+                    this.settings.treeDismissed = true;
+                    void this.saveSettings();
+                }
+            })
+        );
+
+        this.app.workspace.onLayoutReady(() => {
+            this._treeReady = true;
+            this._hadTreeLeaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_TODO_TREE).length > 0;
+            if (this._hadTreeLeaf && this.settings.treeDismissed) {
+                this.settings.treeDismissed = false;
+                void this.saveSettings();
+            }
+            void this.ensureTodoTreeOpen();
+        });
     }
 
     async loadSettings() {
         const saved = await this.loadData();
         const source = saved && Array.isArray(saved.items) ? saved.items : defaultItems();
-        this.settings = { items: source.map(normalizeItem) };
+        this.settings = {
+            items: source.map(normalizeItem),
+            treeDismissed: saved && saved.treeDismissed === true,
+        };
     }
 
     async saveSettings() {
         await this.saveData(this.settings);
+    }
+
+    /* ---- Todo Tree sidebar ---- */
+
+    async activateView() {
+        const { workspace } = this.app;
+        let leaf = workspace.getLeavesOfType(VIEW_TYPE_TODO_TREE)[0];
+        if (!leaf) {
+            if (typeof workspace.ensureSideLeaf === 'function') {
+                leaf = await workspace.ensureSideLeaf(VIEW_TYPE_TODO_TREE, 'right', {
+                    active: true,
+                    reveal: true,
+                });
+            } else {
+                leaf = workspace.getRightLeaf(false);
+                if (!leaf) return;
+                await leaf.setViewState({ type: VIEW_TYPE_TODO_TREE, active: true });
+            }
+        }
+        if (leaf) workspace.revealLeaf(leaf);
+        this._hadTreeLeaf = Boolean(leaf);
+        if (this.settings.treeDismissed) {
+            this.settings.treeDismissed = false;
+            await this.saveSettings();
+        }
+    }
+
+    // Open the sidebar tab when the plugin loads and no tab exists. If the user
+    // closes the tab manually, `layout-change` persists treeDismissed = true and
+    // this no longer reopens it; using the ribbon icon or command opens it again
+    // and clears the flag.
+    async ensureTodoTreeOpen() {
+        if (this.settings.treeDismissed) return;
+        if (this.app.workspace.getLeavesOfType(VIEW_TYPE_TODO_TREE).length > 0) return;
+        await this.activateView();
+    }
+
+    getCurrentMarkdownView() {
+        const active = this.app.workspace.getActiveViewOfType(MarkdownView);
+        if (active) return active;
+        const last = this.lastMarkdownView;
+        if (last && last.file) {
+            const stillOpen = this.app.workspace
+                .getLeavesOfType('markdown')
+                .some((leaf) => leaf.view === last);
+            if (stillOpen) return last;
+        }
+        const leaves = this.app.workspace.getLeavesOfType('markdown');
+        for (const leaf of leaves) {
+            if (leaf.view instanceof MarkdownView && leaf.view.file) return leaf.view;
+        }
+        return null;
+    }
+
+    revealInEditor(view, line, ch) {
+        try {
+            const editor = view && view.editor;
+            if (!editor) return;
+            const pos = { line, ch };
+            editor.setCursor(pos);
+            editor.scrollIntoView({ from: pos, to: pos }, true);
+            editor.focus();
+        } catch (error) {
+            console.error('Todo Highlighter: failed to reveal todo', error);
+        }
+    }
+
+    refreshTodoTreeViews() {
+        for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_TODO_TREE)) {
+            if (leaf.view instanceof TodoTreeView) leaf.view.refreshTree();
+        }
     }
 
     /**
@@ -668,6 +1211,7 @@ module.exports = class TodoHighlighterPlugin extends Plugin {
 
     async refreshHighlights() {
         this.runtime.compiled = buildMatcher(this.settings);
+        this.refreshTodoTreeViews();
         this.app.workspace.iterateAllLeaves((leaf) => {
             const view = leaf.view;
             if (view instanceof MarkdownView) {
@@ -687,6 +1231,7 @@ module.exports = class TodoHighlighterPlugin extends Plugin {
     }
 
     onunload() {
+        this._treeReady = false;
         if (this._refreshTimer) window.clearTimeout(this._refreshTimer);
     }
 };

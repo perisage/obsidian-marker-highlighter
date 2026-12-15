@@ -14,6 +14,12 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:` and `WIP:`
   - **Enable / disable switch** and **delete** per highlighter.
 - **Settings panel** with `Add highlighter` and `Reset to defaults` at the top.
 - **Disabled state** — switching a highlighter off disables all of its appearance controls below the switch.
+- **Todo Tree sidebar view** — a right-sidebar tab with the Todo Tree icon (from Gruntfuggly/todo-tree, MIT) that lists every todo in the current note for all enabled built-in and custom highlighters:
+  - Todos are grouped by their nearest Markdown heading; click a heading to expand or collapse its todos.
+  - Each row shows a colored keyword badge (using that highlighter's background, border and style) followed by a one-line, ellipsis-truncated summary of the original text after the keyword (inline Markdown markers are stripped; hover shows the full remainder).
+  - Clicking a todo jumps to that line in the editor.
+  - Fenced code blocks and YAML frontmatter are ignored so code examples do not appear as todos.
+  - The view updates live as you switch notes or edit. It opens automatically whenever the plugin loads and the tab is missing (first enable, plugin reload/update, re-enable) unless you closed the tab yourself; reopen it from the ribbon icon or the `Open Todo Tree` command.
 - Built-in defaults: `TODO:` (cyan), `FIXME:` (pink) and `WIP:` (red) in the realistic style.
 
 ## Installation
@@ -33,17 +39,19 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:` and `WIP:`
 - Keywords are highlighted automatically as you type or read. Because decorations are applied at render time, toggling the plugin off removes all highlighting immediately and your notes stay untouched.
 - Colors are chosen automatically for readable text contrast based on the background color.
 - Multiple highlighters are supported; if one keyword is a prefix of another, the longer keyword wins.
+- **Todo Tree** lives in the right sidebar. Click a heading row to reveal the todos under it; click any todo to move the cursor there. If you close the tab, use the ribbon icon (the same Todo Tree icon) or the `Open Todo Tree` command to reopen it.
 
 ## How it works
 
 - **`main.js`**
   - Builds a single combined regular expression from all enabled keywords and uses a CodeMirror 6 `MatchDecorator` + `Decoration.mark` to style matches in Live Preview / Source mode.
   - Registers a Markdown post-processor that wraps matches in `<span>` elements in Reading view.
-  - Stores settings in the plugin's `data.json`; changes are debounced, then applied to all open editors and re-rendered reading views.
+  - `TodoTreeView` (an `ItemView` registered as `todo-highlighter-tree`) scans the active note with `collectTodosFromText()`, grouping matches by nearest ATX heading and skipping frontmatter/fenced code; it listens to workspace/editor/vault events and rebuilds its tree live. Its tab/ribbon icon is a custom icon (`todo-highlighter-tree`) registered via Obsidian's `addIcon()` using the Gruntfuggly/todo-tree container SVG (MIT), recolored with `currentColor`; each todo carries a readable `summary` of the text after the keyword.
+  - Stores settings in the plugin's `data.json`; changes are debounced, then applied to all open editors, re-rendered reading views, and refreshed Todo Tree panes.
 - **`styles.css`**
   - Defines the base `.cc-tag` decoration and the four style presets (`.cc-style-realistic`, `.cc-style-rounded`, `.cc-style-pill`, `.cc-style-square`).
   - Colors, border color/width and radius are passed per-match via inline CSS variables (`--cc-bg`, `--cc-fg`, `--cc-border-color`, `--cc-border-width`, `--cc-radius`).
-  - Contains all settings panel and color popover styles.
+  - Contains all settings panel, color popover and Todo Tree sidebar styles.
 
 ## Compatibility
 
