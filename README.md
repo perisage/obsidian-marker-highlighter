@@ -4,9 +4,11 @@ English | [简体中文](README.zh-CN.md)
 
 Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` — plus any custom keywords you add — with colored backgrounds, borders and style presets, **without changing the text of your notes**. The plugin also adds a **Marker Tree** sidebar that lists every marker in the current note.
 
-![Marker Highlighter settings panel](docs/screenshots/marker-config.png)
+| Light | Dark |
+|---|---|
+| ![Marker Highlighter in light mode](docs/screenshots/preview-light.png) | ![Marker Highlighter in dark mode](docs/screenshots/preview-dark.png) |
 
-*Settings panel: add your own markers and customize the built-in presets.*
+*Marker highlighting in light and dark mode.*
 
 ## Features
 
@@ -23,11 +25,11 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 
 **Group by heading** — markers are listed under their nearest Markdown heading, each starting collapsed so you can scan the outline of the note.
 
-![Marker Tree grouped by heading](docs/screenshots/marker-tree-by-heading.png)
-
 **Group by marker type** — markers are grouped by type (built-in and custom), ordered alphabetically or in your own drag-and-drop order. Click a type header to collapse it.
 
-![Marker Tree grouped by marker type](docs/screenshots/marker-tree-by-type.png)
+| Group by heading | Group by marker type |
+|---|---|
+| ![Marker Tree grouped by heading](docs/screenshots/marker-tree-by-heading.png) | ![Marker Tree grouped by marker type](docs/screenshots/marker-tree-by-type.png) |
 
 ## Built-in presets
 
@@ -44,6 +46,14 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 | `PROGRESS:`   | Ongoing progress      | `#9be7d8` teal     | `#1f9d87` 1px   | Pill          |
 | `WARN:`       | Warning / caution     | `#ffd0a6` orange   | `#d97706` 1.5px | Realistic     |
 | `TEST:`       | Test-related content  | `#e0f78f` lime     | `#8ba31e` 1px   | Pill          |
+
+## Custom markers
+
+Create your own markers in **Settings → Marker Highlighter → Custom markers**. Click **Add marker**, enter any keyword (for example `SHIP:`), then choose a style, corner radius, background and border. Custom markers are always editable and stay separate from the built-in presets.
+
+![Adding a custom marker in the settings panel](docs/screenshots/marker-config.png)
+
+*Custom markers: add your own marker with its own keyword, style, colors and border.*
 
 ## Installation
 

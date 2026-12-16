@@ -4,9 +4,11 @@
 
 为笔记中的标记关键字（例如 `TODO:`、`FIXME:`、`WIP:`、`BUG:`、`NOTE:`，以及你自行添加的任意关键字）添加彩色背景、边框和样式预设——**不会修改笔记原文**。插件还提供一个 **Marker Tree** 侧边栏，汇总当前笔记中的所有标记。
 
-![Marker Highlighter 设置面板](docs/screenshots/marker-config.png)
+| 浅色模式 | 深色模式 |
+|---|---|
+| ![浅色模式下的 Marker Highlighter](docs/screenshots/preview-light.png) | ![深色模式下的 Marker Highlighter](docs/screenshots/preview-dark.png) |
 
-*设置面板：添加自定义标记，并调整内置预设。*
+*浅色与深色模式下的标记高亮效果。*
 
 ## 功能特性
 
@@ -23,11 +25,11 @@ Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编�
 
 **按标题分组** — 标记按最近的 Markdown 标题归类，每个标题默认折叠，方便快速浏览笔记大纲。
 
-![Marker Tree 按标题分组](docs/screenshots/marker-tree-by-heading.png)
-
 **按标记类型分组** — 标记按类型（内置与自定义）分组，默认按字母顺序排列，也可拖动自定义顺序。点击类型标题可折叠该组。
 
-![Marker Tree 按标记类型分组](docs/screenshots/marker-tree-by-type.png)
+| 按标题分组 | 按标记类型分组 |
+|---|---|
+| ![Marker Tree 按标题分组](docs/screenshots/marker-tree-by-heading.png) | ![Marker Tree 按标记类型分组](docs/screenshots/marker-tree-by-type.png) |
 
 ## 内置预设
 
@@ -44,6 +46,14 @@ Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编�
 | `PROGRESS:` | 进行中的进度 | `#9be7d8` 青绿 | `#1f9d87` 1px | Pill |
 | `WARN:` | 警告 / 注意 | `#ffd0a6` 橙色 | `#d97706` 1.5px | Realistic |
 | `TEST:` | 测试相关内容 | `#e0f78f` 黄绿色 | `#8ba31e` 1px | Pill |
+
+## 自定义标记
+
+在 **设置 → Marker Highlighter → Custom markers** 中创建自己的标记。点击 **Add marker**，输入任意关键字（例如 `SHIP:`），再选择样式、圆角、背景色和边框。自定义标记始终可编辑，并与内置预设分开显示。
+
+![在设置面板中添加自定义标记](docs/screenshots/marker-config.png)
+
+*自定义标记：为你的标记设置关键字、样式、颜色与边框。*
 
 ## 安装
 
