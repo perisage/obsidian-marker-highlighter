@@ -4,6 +4,10 @@
 
 为笔记中的标记关键字（例如 `TODO:`、`FIXME:`、`WIP:`、`BUG:`、`NOTE:`，以及你自行添加的任意关键字）添加彩色背景、边框和样式预设——**不会修改笔记原文**。插件还提供一个 **Marker Tree** 侧边栏，汇总当前笔记中的所有标记。
 
+![Marker Highlighter 设置面板](docs/screenshots/marker-config.png)
+
+*设置面板：添加自定义标记，并调整内置预设。*
+
 ## 功能特性
 
 - **全模式高亮** — 在实时预览、源码模式和阅读模式中均会生效。
@@ -12,6 +16,18 @@
 - **40 色调色板** — 背景色和边框色选择器内置 40 种预设颜色，并支持自定义取色；文字颜色会根据背景自动选择保证可读的对比色。
 - **内置预设** — 提供 11 个现成标记（见下表）。默认处于锁定状态以避免误改，点击 **Edit presets** 后即可编辑；**Reset to defaults** 会恢复内置预设，同时保留你的自定义标记。
 - **Marker Tree 侧边栏** — 列出当前笔记中的全部标记，可按 Markdown 标题分组，也可按标记类型分组。点击任意条目可跳转到对应行；在按类型分组模式下，可拖动类型分组调整顺序。代码块和 YAML frontmatter 会被忽略，编辑时会实时更新。
+
+## Marker Tree
+
+Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编辑实时更新。点击任意条目即可跳转到对应行，通过工具栏按钮可在两种分组模式之间切换：
+
+**按标题分组** — 标记按最近的 Markdown 标题归类，每个标题默认折叠，方便快速浏览笔记大纲。
+
+![Marker Tree 按标题分组](docs/screenshots/marker-tree-by-heading.png)
+
+**按标记类型分组** — 标记按类型（内置与自定义）分组，默认按字母顺序排列，也可拖动自定义顺序。点击类型标题可折叠该组。
+
+![Marker Tree 按标记类型分组](docs/screenshots/marker-tree-by-type.png)
 
 ## 内置预设
 
@@ -64,6 +80,8 @@ pnpm test           # 运行 Vitest 单元测试
 ```
 
 项目使用 Node.js 24.24.0（见 `.node-version`）和 pnpm 12。架构与贡献说明请参阅 [AGENTS.md](AGENTS.md)。
+
+覆盖全部内置 marker 的示例笔记位于 [`examples/atlas-release-notes.md`](examples/atlas-release-notes.md)，可用于手动测试。
 
 ## 许可证
 

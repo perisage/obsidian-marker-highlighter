@@ -4,6 +4,10 @@ English | [简体中文](README.zh-CN.md)
 
 Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` — plus any custom keywords you add — with colored backgrounds, borders and style presets, **without changing the text of your notes**. The plugin also adds a **Marker Tree** sidebar that lists every marker in the current note.
 
+![Marker Highlighter settings panel](docs/screenshots/marker-config.png)
+
+*Settings panel: add your own markers and customize the built-in presets.*
+
 ## Features
 
 - **Works everywhere** — highlights markers in Live Preview, Source mode and Reading view.
@@ -13,21 +17,33 @@ Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` 
 - **Built-in presets** — eleven ready-made markers (see below), locked against accidental edits until you click **Edit presets**. **Reset to defaults** restores the built-in presets while keeping your custom markers.
 - **Marker Tree sidebar** — lists all markers in the current note, grouped either by Markdown heading or by marker type. Click any item to jump to that line. In type mode, drag type groups to reorder them. Code blocks and YAML frontmatter are skipped, and the view updates live as you edit.
 
+## Marker Tree
+
+The Marker Tree sidebar shows every marker in the open note and updates live as you edit. Click any item to jump to that line, and use the toolbar toggle to switch between two grouping modes:
+
+**Group by heading** — markers are listed under their nearest Markdown heading, each starting collapsed so you can scan the outline of the note.
+
+![Marker Tree grouped by heading](docs/screenshots/marker-tree-by-heading.png)
+
+**Group by marker type** — markers are grouped by type (built-in and custom), ordered alphabetically or in your own drag-and-drop order. Click a type header to collapse it.
+
+![Marker Tree grouped by marker type](docs/screenshots/marker-tree-by-type.png)
+
 ## Built-in presets
 
-| Keyword | Meaning | Background | Border | Style |
-|---|---|---|---|---|
-| `TODO:` | Default task | `#b1ffff` cyan | none | Realistic |
-| `FIXME:` | Known defect to fix | `#fdbfff` pink | `#b357b0` 1px | Realistic |
-| `WIP:` | Work in progress | `#c93b3b` deep red | `#8f2424` 1px | Pill |
-| `BUG:` | Defect / hard alert | `#ffb3b3` rose | `#c53030` 1.5px | Square |
-| `Q&A:` | Question & answer | `#d9c8ff` violet | `#7658c9` 1px | Pill |
-| `NOTE:` | Neutral remark | `#bcd9ff` blue | `#4f86c6` 1px | Rounded (6px) |
-| `REVIEW:` | Needs further review | `#ffe58a` amber | `#c79a1f` 1.5px | Rounded (8px) |
-| `DEPRECATED:` | Archived / superseded | `#6b6b6b` grey | `#4a4a4a` 1px | Square |
-| `PROGRESS:` | Ongoing progress | `#9be7d8` teal | `#1f9d87` 1px | Pill |
-| `WARN:` | Warning / caution | `#ffd0a6` orange | `#d97706` 1.5px | Realistic |
-| `TEST:` | Test-related content | `#e0f78f` lime | `#8ba31e` 1px | Pill |
+| Keyword       | Meaning               | Background         | Border          | Style         |
+| ------------- | --------------------- | ------------------ | --------------- | ------------- |
+| `TODO:`       | Default task          | `#b1ffff` cyan     | none            | Realistic     |
+| `FIXME:`      | Known defect to fix   | `#fdbfff` pink     | `#b357b0` 1px   | Realistic     |
+| `WIP:`        | Work in progress      | `#c93b3b` deep red | `#8f2424` 1px   | Pill          |
+| `BUG:`        | Defect / hard alert   | `#ffb3b3` rose     | `#c53030` 1.5px | Square        |
+| `Q&A:`        | Question & answer     | `#d9c8ff` violet   | `#7658c9` 1px   | Pill          |
+| `NOTE:`       | Neutral remark        | `#bcd9ff` blue     | `#4f86c6` 1px   | Rounded (6px) |
+| `REVIEW:`     | Needs further review  | `#ffe58a` amber    | `#c79a1f` 1.5px | Rounded (8px) |
+| `DEPRECATED:` | Archived / superseded | `#6b6b6b` grey     | `#4a4a4a` 1px   | Square        |
+| `PROGRESS:`   | Ongoing progress      | `#9be7d8` teal     | `#1f9d87` 1px   | Pill          |
+| `WARN:`       | Warning / caution     | `#ffd0a6` orange   | `#d97706` 1.5px | Realistic     |
+| `TEST:`       | Test-related content  | `#e0f78f` lime     | `#8ba31e` 1px   | Pill          |
 
 ## Installation
 
@@ -38,8 +54,6 @@ Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` 
    ```
 3. In Obsidian, open **Settings → Community plugins**, reload plugins if needed, and enable **Marker Highlighter**.
 4. Open the plugin settings to manage markers.
-
-`styles.css` must keep that exact filename.
 
 ## Usage
 
@@ -64,6 +78,8 @@ pnpm test           # Vitest unit tests
 ```
 
 The project uses Node.js 24.24.0 (`.node-version`) and pnpm 12. See [AGENTS.md](AGENTS.md) for architecture and contribution notes.
+
+An example note covering every built-in marker is available at [`examples/atlas-release-notes.md`](examples/atlas-release-notes.md) for manual testing.
 
 ## License
 
