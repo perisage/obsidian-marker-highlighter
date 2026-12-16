@@ -29,11 +29,11 @@ Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编�
 
 **按标题分组**
 
-![Marker Tree 按标题分组](docs/assets/marker-tree-by-heading.png)
+<img src="docs/assets/marker-tree-by-heading.png" width="520" alt="Marker Tree 按标题分组">
 
 **按标记类型分组**
 
-![Marker Tree 按标记类型分组](docs/assets/marker-tree-by-type.png)
+<img src="docs/assets/marker-tree-by-type.png" width="520" alt="Marker Tree 按标记类型分组">
 
 ## 内置预设
 
@@ -55,18 +55,17 @@ Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编�
 
 在 **设置 → Marker Highlighter → Custom markers** 中创建自己的标记。点击 **Add marker**，输入任意关键字（例如 `SHIP:`），再选择样式、圆角、背景色和边框。自定义标记始终可编辑，并与内置预设分开显示。
 
-![Marker Highlighter 设置面板](docs/assets/marker-config.png)
+<img src="docs/assets/marker-config.png" width="520" alt="Marker Highlighter 设置面板">
 
 *设置面板——自定义标记与内置预设。*
 
 ## 安装
 
-1. 从最新 GitHub Release 下载 `main.js`、`manifest.json` 和 `styles.css`。
-2. 将它们放入：
-   ```text
-   <your-vault>/.obsidian/plugins/marker-highlighter/
-   ```
-3. 在 Obsidian 中打开 **设置 → 第三方插件**，必要时重新加载插件，然后启用 **Marker Highlighter**。
+Marker Highlighter 尚未上架 Obsidian 社区插件目录，目前请通过最新 GitHub Release 手动安装：
+
+1. 从 [最新 Release](https://github.com/perisage/obsidian-marker-highlighter/releases/latest) 下载 `main.js`、`manifest.json` 和 `styles.css`。
+2. 若不存在，创建文件夹 `<your-vault>/.obsidian/plugins/marker-highlighter/`，并将这三个文件放入其中。
+3. 在 Obsidian 中打开 **设置 → 第三方插件**，必要时点击 **重新加载插件**，然后启用 **Marker Highlighter**。
 4. 打开插件设置即可管理标记。
 
 ## 使用说明

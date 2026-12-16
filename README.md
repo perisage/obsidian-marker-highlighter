@@ -29,11 +29,11 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 
 **Group by heading**
 
-![Marker Tree grouped by heading](docs/assets/marker-tree-by-heading.png)
+<img src="docs/assets/marker-tree-by-heading.png" width="520" alt="Marker Tree grouped by heading">
 
 **Group by marker type**
 
-![Marker Tree grouped by marker type](docs/assets/marker-tree-by-type.png)
+<img src="docs/assets/marker-tree-by-type.png" width="520" alt="Marker Tree grouped by marker type">
 
 ## Built-in presets
 
@@ -55,18 +55,17 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 
 Create your own markers in **Settings → Marker Highlighter → Custom markers**. Click **Add marker**, enter any keyword (for example `SHIP:`), then choose a style, corner radius, background and border. Custom markers are always editable and stay separate from the built-in presets.
 
-![Marker Highlighter settings panel](docs/assets/marker-config.png)
+<img src="docs/assets/marker-config.png" width="520" alt="Marker Highlighter settings panel">
 
 *Settings panel — custom markers and built-in presets.*
 
 ## Installation
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the latest GitHub release.
-2. Place them in:
-   ```text
-   <your-vault>/.obsidian/plugins/marker-highlighter/
-   ```
-3. In Obsidian, open **Settings → Community plugins**, reload plugins if needed, and enable **Marker Highlighter**.
+Marker Highlighter is not yet listed in Obsidian's Community plugins directory. Install it manually from the latest GitHub release:
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/perisage/obsidian-marker-highlighter/releases/latest).
+2. Create the folder `<your-vault>/.obsidian/plugins/marker-highlighter/` if it does not exist, and place the three files inside.
+3. In Obsidian, open **Settings → Community plugins**, click **Reload plugins** if needed, and enable **Marker Highlighter**.
 4. Open the plugin settings to manage markers.
 
 ## Usage
