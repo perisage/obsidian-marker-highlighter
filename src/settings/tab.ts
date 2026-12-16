@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, setIcon } from 'obsidian';
+import { App, PluginSettingTab, setIcon, type SettingDefinitionItem } from 'obsidian';
 import { MAX_RADIUS, MIN_RADIUS } from '../core/constants';
 import { keywordNeedsSymbolWarning, normalizeKeyword } from '../core/keyword';
 import { resetBuiltinPresets } from '../core/presets';
@@ -19,6 +19,7 @@ type SectionKey = 'custom' | 'presets';
 export class MarkerHighlighterSettingTab extends PluginSettingTab {
 	plugin: MarkerHighlighterPlugin;
 	private colorPopover = new ColorPopoverManager();
+	private settingsRoot: HTMLElement | null = null;
 	// Presets are read-only until the user explicitly unlocks editing.
 	private presetsUnlocked = false;
 	// Collapsible section state (custom first, presets second).
@@ -32,11 +33,39 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		this.plugin = plugin;
 	}
 
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return [
+			{
+				name: 'Marker Highlighter',
+				desc: 'Highlight keywords in notes without changing the text. Each marker has its own keyword, background color, border and style preset.',
+				aliases: ['Custom markers', 'Built-in presets', 'Marker Tree', 'Highlight keywords'],
+				render: (setting) => {
+					const root = setting.settingEl;
+					root.classList.remove('setting-item');
+					this.renderSettings(root);
+					return () => {
+						this.closeColorPopover();
+						if (this.settingsRoot === root) this.settingsRoot = null;
+					};
+				},
+			},
+		];
+	}
+
 	display(): void {
+		this.renderSettings(this.containerEl);
+	}
+
+	private rerender(): void {
+		this.renderSettings(this.settingsRoot ?? this.containerEl);
+	}
+
+	private renderSettings(root: HTMLElement): void {
 		this.closeColorPopover();
-		const { containerEl } = this;
-		containerEl.empty();
-		containerEl.addClass('cc-settings');
+		this.settingsRoot = root;
+		root.empty();
+		root.addClass('cc-settings');
+		const containerEl = root;
 
 		const headerRow = containerEl.createDiv({ cls: 'cc-settings-header' });
 		headerRow.createEl('p', {
@@ -89,7 +118,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 
 			const toggleSection = () => {
 				this.collapsedSections[key] = !this.collapsedSections[key];
-				this.display();
+				this.rerender();
 			};
 			toggle.addEventListener('click', toggleSection);
 			toggle.addEventListener('keydown', (event) => {
@@ -135,7 +164,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			// its keyword field so the user can start typing immediately.
 			this.collapsedSections.custom = false;
 			this.plugin.scheduleRefresh();
-			this.display();
+			this.rerender();
 			const card = this.containerEl.querySelector<HTMLElement>(
 				`.cc-setting-card[data-index="${newIndex}"]`
 			);
@@ -183,7 +212,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			this.plugin.settings.items = resetBuiltinPresets(this.plugin.settings.items);
 			this.presetsUnlocked = false;
 			this.plugin.scheduleRefresh();
-			this.display();
+			this.rerender();
 		});
 
 		const unlockBtn = presets.actions.createEl('button', {
@@ -201,7 +230,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		unlockBtn.createSpan({ text: this.presetsUnlocked ? 'Done' : 'Edit presets' });
 		unlockBtn.addEventListener('click', () => {
 			this.presetsUnlocked = !this.presetsUnlocked;
-			this.display();
+			this.rerender();
 		});
 
 		if (presets.body) {
@@ -221,6 +250,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 	hide(): void {
 		this.closeColorPopover();
 		this.presetsUnlocked = false;
+		this.settingsRoot = null;
 	}
 
 	renderItem(
@@ -299,7 +329,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			deleteBtn.addEventListener('click', () => {
 				this.plugin.settings.items.splice(index, 1);
 				this.plugin.scheduleRefresh();
-				this.display();
+				this.rerender();
 			});
 		}
 

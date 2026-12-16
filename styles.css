@@ -17,8 +17,6 @@
     background-color: var(--cc-bg);
     color: var(--cc-fg);
     border: var(--cc-border-width) solid var(--cc-border-color);
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
 }
 
 /* Realistic: Highlightr's realistic style (soft glow, asymmetric pill) */
@@ -48,6 +46,11 @@
     margin: 0;
     padding: 0.08em 0.25em;
     border-radius: 0.15em;
+}
+
+/* Settings root rendered inside a declarative settings row on Obsidian 1.13+ */
+.cc-settings {
+    width: 100%;
 }
 
 /* Settings header with the loaded plugin version */
@@ -768,7 +771,6 @@
     height: 18px;
     padding: 0 6px;
     border-radius: 999px;
-    background-color: var(--background-modifier-border);
     background-color: color-mix(in srgb, var(--text-normal) 16%, transparent);
     color: var(--text-normal);
     font-size: 11px;
@@ -905,13 +907,11 @@
     padding: 4px 6px;
     border: 1px solid transparent;
     border-radius: 6px;
-    background-color: var(--background-modifier-hover);
     background-color: color-mix(in srgb, var(--cc-bg, var(--background-modifier-hover)) 14%, transparent);
     border-color: color-mix(in srgb, var(--cc-border-color, var(--background-modifier-border)) 30%, transparent);
 }
 
 .marker-tree-type-row:hover {
-    background-color: var(--background-modifier-hover);
     background-color: color-mix(in srgb, var(--cc-bg, var(--background-modifier-hover)) 24%, transparent);
 }
 
