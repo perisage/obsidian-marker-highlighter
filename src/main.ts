@@ -9,7 +9,6 @@ import {
 	BUILTIN_PRESET_KEY_SET,
 	defaultItems,
 	mergeBuiltinPresets,
-	REMOVED_PRESET_KEYWORDS,
 } from './core/presets';
 import { normalizeItem } from './core/style';
 import type {
@@ -121,8 +120,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 				raw && typeof raw === 'object' ? (raw as { preset?: unknown }) : null;
 			if (hasSavedItems && (!rawRecord || typeof rawRecord.preset !== 'boolean')) {
 				const key = item.keyword.trim().toLowerCase();
-				item.preset =
-					BUILTIN_PRESET_KEY_SET.has(key) || REMOVED_PRESET_KEYWORDS.has(key);
+				item.preset = BUILTIN_PRESET_KEY_SET.has(key);
 			}
 			return item;
 		});

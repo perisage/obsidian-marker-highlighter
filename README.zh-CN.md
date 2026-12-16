@@ -1,0 +1,70 @@
+# Marker Highlighter
+
+[English](README.md) | 简体中文
+
+为笔记中的标记关键字（例如 `TODO:`、`FIXME:`、`WIP:`、`BUG:`、`NOTE:`，以及你自行添加的任意关键字）添加彩色背景、边框和样式预设——**不会修改笔记原文**。插件还提供一个 **Marker Tree** 侧边栏，汇总当前笔记中的所有标记。
+
+## 功能特性
+
+- **全模式高亮** — 在实时预览、源码模式和阅读模式中均会生效。
+- **每个标记均可自定义** — 可为每个标记单独设置关键字、背景色、边框颜色与宽度（0–8 px）、样式预设（`Realistic`、`Rounded`、`Pill`、`Square`）及适用的圆角半径，并支持启用开关和删除。
+- **字面匹配、不区分大小写** — `TODO:` 会匹配 `TODO:`、`todo:` 和 `Todo:`，但不会匹配 `MYTODO:` 或 `TODO_LIST`。关键字完全按配置内容匹配，不会自动补加冒号。
+- **40 色调色板** — 背景色和边框色选择器内置 40 种预设颜色，并支持自定义取色；文字颜色会根据背景自动选择保证可读的对比色。
+- **内置预设** — 提供 11 个现成标记（见下表）。默认处于锁定状态以避免误改，点击 **Edit presets** 后即可编辑；**Reset to defaults** 会恢复内置预设，同时保留你的自定义标记。
+- **Marker Tree 侧边栏** — 列出当前笔记中的全部标记，可按 Markdown 标题分组，也可按标记类型分组。点击任意条目可跳转到对应行；在按类型分组模式下，可拖动类型分组调整顺序。代码块和 YAML frontmatter 会被忽略，编辑时会实时更新。
+
+## 内置预设
+
+| 关键字 | 含义 | 背景色 | 边框 | 样式 |
+|---|---|---|---|---|
+| `TODO:` | 默认任务 | `#b1ffff` 青色 | 无 | Realistic |
+| `FIXME:` | 待修复的已知问题 | `#fdbfff` 粉色 | `#b357b0` 1px | Realistic |
+| `WIP:` | 进行中 | `#c93b3b` 深红 | `#8f2424` 1px | Pill |
+| `BUG:` | 缺陷 / 严重警报 | `#ffb3b3` 玫瑰红 | `#c53030` 1.5px | Square |
+| `Q&A:` | 问答 | `#d9c8ff` 紫色 | `#7658c9` 1px | Pill |
+| `NOTE:` | 普通备注 | `#bcd9ff` 蓝色 | `#4f86c6` 1px | Rounded (6px) |
+| `REVIEW:` | 待进一步检查 | `#ffe58a` 琥珀黄 | `#c79a1f` 1.5px | Rounded (8px) |
+| `DEPRECATED:` | 已废弃 / 已被取代 | `#6b6b6b` 灰色 | `#4a4a4a` 1px | Square |
+| `PROGRESS:` | 进行中的进度 | `#9be7d8` 青绿 | `#1f9d87` 1px | Pill |
+| `WARN:` | 警告 / 注意 | `#ffd0a6` 橙色 | `#d97706` 1.5px | Realistic |
+| `TEST:` | 测试相关内容 | `#e0f78f` 黄绿色 | `#8ba31e` 1px | Pill |
+
+## 安装
+
+1. 从最新 GitHub Release 下载 `main.js`、`manifest.json` 和 `styles.css`。
+2. 将它们放入：
+   ```text
+   <your-vault>/.obsidian/plugins/marker-highlighter/
+   ```
+3. 在 Obsidian 中打开 **设置 → 第三方插件**，必要时重新加载插件，然后启用 **Marker Highlighter**。
+4. 打开插件设置即可管理标记。
+
+`styles.css` 的文件名必须保持完全一致。
+
+## 使用说明
+
+- 在 **设置 → Marker Highlighter** 中添加、编辑、启用或删除标记。自定义标记和内置预设分别位于两个可折叠区域中；点击 **Add marker** 可新建自定义标记。
+- 如果关键字以字母或数字结尾，而不是冒号或其他符号，编辑区会提示它也会匹配正文中的该裸词。点击 **Add colon** 可追加 `:`，或点击 **Ignore** 保持原样。
+- 通过 Ribbon 图标或 **Open marker tree** 命令打开 **Marker Tree** 视图；在视图工具栏中可切换“按标题分组”和“按标记类型分组”。
+- 如果某个关键字是另一个关键字的前缀，优先级更高的是更长的关键字。
+
+## 兼容性
+
+- 支持 Obsidian **1.7.2+**，桌面端与移动端均可使用。
+- 不发起任何网络请求，不包含遥测或外部运行时依赖，完全离线运行。
+
+## 开发
+
+```bash
+pnpm install        # 安装依赖
+pnpm run dev        # 监听改动并重新构建 main.js
+pnpm run build      # 类型检查并生成生产构建
+pnpm run lint       # 使用 eslint-plugin-obsidianmd 运行 ESLint
+pnpm test           # 运行 Vitest 单元测试
+```
+
+项目使用 Node.js 24.24.0（见 `.node-version`）和 pnpm 12。架构与贡献说明请参阅 [AGENTS.md](AGENTS.md)。
+
+## 许可证
+
+[Apache License 2.0](LICENSE)。项目脚手架基于 [Obsidian sample plugin](https://github.com/obsidianmd/obsidian-sample-plugin)（0BSD）。

@@ -76,7 +76,6 @@ describe('built-in preset matcher', () => {
 		expect(matches(matcher, 'TODO_LIST: x')).toEqual([]);
 		expect(matches(matcher, 'mytodo: x')).toEqual([]);
 		expect(matches(matcher, 'TODO：x')).toEqual([]);
-		expect(matches(matcher, 'PERISAGE: x')).toEqual([]);
 	});
 
 	it('has 11 presets with preset flag and unique case-insensitive keywords', () => {
@@ -85,7 +84,6 @@ describe('built-in preset matcher', () => {
 		expect(items.every((item) => item.preset && item.enabled)).toBe(true);
 		expect(new Set(items.map((item) => item.keyword.toLowerCase())).size).toBe(11);
 		expect(BUILTIN_PRESET_KEY_SET.has('todo:')).toBe(true);
-		expect(BUILTIN_PRESET_KEY_SET.has('perisage:')).toBe(false);
 	});
 });
 
@@ -206,18 +204,6 @@ describe('preset migration', () => {
 		expect(items.find((item) => item.keyword === 'CUSTOM:')).toBe(existing[0]);
 		expect(items.find((item) => item.keyword === 'BUG:')?.enabled).toBe(false);
 		expect(items).toHaveLength(12);
-	});
-
-	it('removes the retired PERISAGE preset while keeping custom markers', () => {
-		const retired = normalizeItem({ keyword: 'PERISAGE:', preset: true });
-		const custom = customItem({ keyword: 'MINE:', color: '#123456' });
-		const { items, changed } = mergeBuiltinPresets([retired, custom]);
-		expect(changed).toBe(true);
-		expect(items.some((item) => item.keyword.toLowerCase() === 'perisage:')).toBe(
-			false
-		);
-		expect(items.find((item) => item.keyword === 'MINE:')).toBe(custom);
-		expect(items.filter((item) => item.preset === true)).toHaveLength(11);
 	});
 
 	it('upgrades untouched legacy FIXME/WIP styling but keeps user edits', () => {
