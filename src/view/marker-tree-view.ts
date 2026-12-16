@@ -325,12 +325,15 @@ export class MarkerTreeView extends ItemView {
 
 			const rawKeyword =
 				String(group.entry.item.keyword || group.key).trim() || group.key;
-			const keyword = row.createSpan({
-				cls: `${tagClasses(group.entry.item)} marker-tree-type-keyword`,
+			// Type rows are group headers, not marker items, so use a small
+			// color swatch + plain label instead of a full colored badge.
+			const swatch = row.createSpan({ cls: 'marker-tree-type-swatch' });
+			swatch.setAttribute('style', buildInlineStyle(group.entry.item));
+			row.createSpan({
+				cls: 'marker-tree-type-label',
 				text: rawKeyword,
 				attr: { title: rawKeyword },
 			});
-			keyword.setAttribute('style', buildInlineStyle(group.entry.item));
 			row.createSpan({ cls: 'marker-tree-badge', text: String(group.items.length) });
 
 			const handle = row.createSpan({
