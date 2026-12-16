@@ -138,7 +138,7 @@ export function defaultItems(): MarkerItem[] {
 }
 
 // Restore every built-in preset to its default look while keeping all custom
-// highlighters (in their existing order) untouched.
+// markers (in their existing order) untouched.
 export function resetBuiltinPresets(items: MarkerItem[]): MarkerItem[] {
 	const customItems = items.filter((item) => item.preset !== true);
 	return [...defaultItems(), ...customItems];
@@ -170,7 +170,7 @@ const LEGACY_PRESET_STYLES: Record<string, LegacyPresetStyle> = {
 };
 
 // Used to classify legacy data.json entries (saved before the `preset` flag
-// existed) as built-in presets or custom highlighters, and to keep the two
+// existed) as built-in presets or custom markers, and to keep the two
 // groups separate in the settings panel.
 export const BUILTIN_PRESET_KEY_SET = new Set(
 	defaultItems().map((item) => normalizeKeyword(item.keyword).toLowerCase())

@@ -1,8 +1,7 @@
-import { MarkdownView, Plugin, addIcon, type WorkspaceLeaf } from 'obsidian';
+import { MarkdownView, Plugin, type WorkspaceLeaf } from 'obsidian';
 import {
+	MARKER_TREE_ICON,
 	PRESET_SEED_VERSION,
-	MARKER_TREE_ICON_ID,
-	MARKER_TREE_ICON_SVG,
 	VIEW_TYPE_MARKER_TREE,
 } from './core/constants';
 import { buildMatcher } from './core/keyword';
@@ -41,7 +40,6 @@ export default class MarkerHighlighterPlugin extends Plugin {
 	async onload(): Promise<void> {
 		await this.loadSettings();
 
-		addIcon(MARKER_TREE_ICON_ID, MARKER_TREE_ICON_SVG);
 		this.runtime = { compiled: buildMatcher(this.settings) };
 		this.registerEditorExtension(buildEditorExtension(this.runtime));
 
@@ -59,7 +57,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		);
 
 		this.registerView(VIEW_TYPE_MARKER_TREE, (leaf) => new MarkerTreeView(leaf, this));
-		this.addRibbonIcon(MARKER_TREE_ICON_ID, 'Open marker tree', () => {
+		this.addRibbonIcon(MARKER_TREE_ICON, 'Open marker tree', () => {
 			void this.activateView();
 		});
 		this.addCommand({

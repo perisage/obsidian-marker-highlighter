@@ -2,7 +2,7 @@ export type HighlightStyle = 'realistic' | 'rounded' | 'square' | 'pill';
 
 export type MarkerTreeMode = 'heading' | 'type';
 
-/** A single highlighter entry as persisted in data.json. */
+/** A single marker entry as persisted in data.json. */
 export interface MarkerItem {
 	keyword: string;
 	color: string;

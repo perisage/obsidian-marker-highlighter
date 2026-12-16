@@ -254,7 +254,7 @@ describe('preset migration', () => {
 		expect(items).toHaveLength(12);
 	});
 
-	it('resets presets to defaults while preserving custom highlighters', () => {
+	it('resets presets to defaults while preserving custom markers', () => {
 		const firstCustom = customItem({ keyword: 'FIRST:', color: '#111111' });
 		const secondCustom = customItem({
 			keyword: 'SECOND:',

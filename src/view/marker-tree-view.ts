@@ -1,6 +1,6 @@
 import { ItemView, setIcon, type WorkspaceLeaf } from 'obsidian';
 import { collectMarkersFromText } from '../core/collect';
-import { MARKER_TREE_ICON_ID, VIEW_TYPE_MARKER_TREE } from '../core/constants';
+import { MARKER_TREE_ICON, VIEW_TYPE_MARKER_TREE } from '../core/constants';
 import { groupMarkersByType, moveTypeKey } from '../core/grouping';
 import { buildInlineStyle, tagClasses } from '../core/style';
 import type {
@@ -44,7 +44,7 @@ export class MarkerTreeView extends ItemView {
 	}
 
 	getIcon(): string {
-		return MARKER_TREE_ICON_ID;
+		return MARKER_TREE_ICON;
 	}
 
 	async onOpen(): Promise<void> {
@@ -54,7 +54,7 @@ export class MarkerTreeView extends ItemView {
 		const toolbar = this.contentEl.createDiv({ cls: 'marker-tree-toolbar' });
 		const titleWrap = toolbar.createDiv({ cls: 'marker-tree-title-wrap' });
 		const titleIcon = titleWrap.createSpan({ cls: 'marker-tree-title-icon' });
-		setIcon(titleIcon, MARKER_TREE_ICON_ID);
+		setIcon(titleIcon, MARKER_TREE_ICON);
 		titleWrap.createSpan({ cls: 'marker-tree-title', text: 'Marker tree' });
 		this.countEl = titleWrap.createSpan({ cls: 'marker-tree-count', text: '0' });
 
@@ -84,7 +84,7 @@ export class MarkerTreeView extends ItemView {
 			// Heading mode follows the note's outline structure; type mode
 			// groups markers by marker type, so it reuses the Marker Tree icon.
 			heading: makeModeButton('heading', 'list-tree', 'Group by heading'),
-			type: makeModeButton('type', MARKER_TREE_ICON_ID, 'Group by marker type'),
+			type: makeModeButton('type', MARKER_TREE_ICON, 'Group by marker type'),
 		};
 		this.syncModeButtons();
 
@@ -199,7 +199,7 @@ export class MarkerTreeView extends ItemView {
 			: null;
 		if (!compiled || !compiled.entries || compiled.entries.length === 0) {
 			this.countEl.setText('0');
-			this.renderEmpty('No highlighters enabled.', MARKER_TREE_ICON_ID);
+			this.renderEmpty('No markers enabled.', MARKER_TREE_ICON);
 			return;
 		}
 
@@ -213,7 +213,7 @@ export class MarkerTreeView extends ItemView {
 		this.countEl.setText(String(tree.total));
 
 		if (tree.total === 0) {
-			this.renderEmpty('No markers in this note.', MARKER_TREE_ICON_ID);
+			this.renderEmpty('No markers in this note.', MARKER_TREE_ICON);
 			return;
 		}
 

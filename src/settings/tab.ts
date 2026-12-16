@@ -41,7 +41,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		const headerRow = containerEl.createDiv({ cls: 'cc-settings-header' });
 		headerRow.createEl('p', {
 			cls: 'setting-item-description',
-			text: 'Highlight keywords in notes without changing the text. Each highlighter has its own keyword, background color, border and style preset.',
+			text: 'Highlight keywords in notes without changing the text. Each marker has its own keyword, background color, border and style preset.',
 		});
 		const loadedVersion =
 			this.plugin && this.plugin.manifest ? this.plugin.manifest.version : '';
@@ -104,20 +104,20 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			return { actions, body };
 		};
 
-		/* ---- Section 1: user-defined highlighters (always editable) ---- */
+		/* ---- Section 1: user-defined markers (always editable) ---- */
 		const custom = makeSection(
 			'custom',
-			'Custom highlighters',
+			'Custom markers',
 			customEntries.length,
-			'Your own highlighters are always editable. Use Add highlighter to create one right below; click this header to collapse or expand the section.'
+			'Your own markers are always editable. Use Add marker to create one right below; click this header to collapse or expand the section.'
 		);
 		const addBtn = custom.actions.createEl('button', {
 			cls: 'cc-section-btn is-cta',
-			attr: { type: 'button', 'aria-label': 'Add a new custom highlighter' },
+			attr: { type: 'button', 'aria-label': 'Add a new custom marker' },
 		});
 		const addIcon = addBtn.createSpan({ cls: 'cc-section-btn-icon' });
 		setIcon(addIcon, 'plus');
-		addBtn.createSpan({ text: 'Add highlighter' });
+		addBtn.createSpan({ text: 'Add marker' });
 		addBtn.addEventListener('click', () => {
 			const newIndex = this.plugin.settings.items.length;
 			this.plugin.settings.items.push({
@@ -153,7 +153,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			if (customEntries.length === 0) {
 				custom.body.createDiv({
 					cls: 'cc-section-empty',
-					text: 'No custom highlighters yet. Click Add highlighter to create one.',
+					text: 'No custom markers yet. Click Add marker to create one.',
 				});
 			} else {
 				for (const { item, index } of customEntries) {
@@ -264,7 +264,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 
 		const toggle = actions.createEl('button', {
 			cls: 'cc-switch',
-			attr: { type: 'button', role: 'switch', 'aria-label': 'Enable this highlighter' },
+			attr: { type: 'button', role: 'switch', 'aria-label': 'Enable this marker' },
 		});
 		toggle.createSpan({ cls: 'cc-switch-thumb' });
 		let syncDisabledState: (() => void) | null = null;
@@ -291,8 +291,8 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 				cls: 'cc-icon-btn',
 				attr: {
 					type: 'button',
-					'aria-label': 'Delete this highlighter',
-					title: 'Delete this highlighter',
+					'aria-label': 'Delete this marker',
+					title: 'Delete this marker',
 				},
 			});
 			setIcon(deleteBtn, 'trash-2');
@@ -497,7 +497,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			this.plugin.scheduleRefresh();
 		});
 
-		// Keep every field below the switch disabled while the highlighter is off.
+		// Keep every field below the switch disabled while the marker is off.
 		syncDisabledState = () => {
 			const enabled = item.enabled !== false;
 			const blocked = !enabled || locked;
