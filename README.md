@@ -6,7 +6,7 @@ An Obsidian plugin that highlights marker keywords such as `TODO:`, `FIXME:`, `W
 
 - **Keyword highlighting** in both Live Preview / Source mode and Reading view, without altering note content.
 - **Configurable per highlighter:**
-  - **Keyword** — matched **literally and case-insensitively** exactly as configured, with ASCII word-boundary protection on each edge that is a word character. Presets include the trailing colon in their keyword, so `TODO:` matches `TODO:`, `todo:`, `Todo:` (and not plain `todo`, `MYTODO:` or `TODO_LIST`); a full-width `TODO：` only matches if you configure a keyword ending with `：`. A custom keyword without a trailing colon or symbol (e.g. `TODO`) matches the standalone text `TODO` as configured — no colon is silently appended or implied. All case variants share the same highlighter color/style and group together in Todo Tree; the badge shows the exact text matched in the note.
+  - **Keyword** — matched **literally and case-insensitively** exactly as configured, with ASCII word-boundary protection on each edge that is a word character. Presets include the trailing colon in their keyword, so `TODO:` matches `TODO:`, `todo:`, `Todo:` (and not plain `todo`, `MYTODO:` or `TODO_LIST`); a full-width `TODO：` only matches if you configure a keyword ending with `：`. A custom keyword without a trailing colon or symbol (e.g. `TODO`) matches the standalone text `TODO` as configured — no colon is silently appended or implied. All case variants share the same highlighter color/style and group together in Marker Tree; the badge shows the exact text matched in the note.
   - **Style preset** — `Realistic` (soft glow, asymmetric corners), `Rounded`, `Pill`, `Square`.
   - **Corner radius** — editable in `px` for `Rounded` and `Pill`; disabled (fixed shape) for `Realistic` and `Square`.
   - **Background color** — color swatch that opens a popover with 40 built-in preset colors, shown as compact squares (8 per row) covering pastels, vivid hues and deep tones, plus a custom color picker.
@@ -16,14 +16,14 @@ An Obsidian plugin that highlights marker keywords such as `TODO:`, `FIXME:`, `W
 - **Settings panel** split into two clearly separated, **collapsible** sections (click a section header or its chevron to collapse or expand it):
   - **Custom highlighters** (top) — your own highlighters, always editable. The **Add highlighter** button is in this section's header; clicking it expands the section if needed, adds a new card directly below the header, scrolls the card into view and focuses its keyword field so the new highlighter is immediately visible for editing. If a keyword ends with a letter/number instead of a colon or other symbol, the card shows a warning that it will match that bare text in prose; the warning disappears as soon as a trailing `:` (or any other symbol, e.g. `!`) is added. Click **Add colon** to append `:`, or **Ignore** to keep the keyword as-is intentionally (the acknowledgement is saved per highlighter and reset if the keyword is edited again). Presets and custom entries never mix, even if a custom keyword reuses a preset name.
   - **Built-in presets** (below) — the twelve built-in highlighters. They are **locked by default**: each preset's enable/disable switch always works, but keyword, style, colors, border, radius and delete are disabled until you click **Edit presets** in the section header. Click **Done** (or close/reopen the settings) to lock them again. All presets are enabled by default. **Reset to defaults** in the header restores all twelve presets.
-- **Todo Tree sidebar view** — a right-sidebar tab with the Todo Tree icon (from Gruntfuggly/todo-tree, MIT) that lists every todo in the current note for all enabled built-in and custom highlighters:
-  - **Two grouping modes**, switched from the toolbar (outline/tree icon = group by heading; Todo Tree icon = group by todo type):
-    - **By heading** (default) — todos are grouped by their nearest Markdown heading and each heading starts collapsed; click a heading to expand or collapse its todos.
-    - **By type** — todos are grouped by todo type (built-in and custom, enabled types present in the note only). Type groups are expanded by default and clicking a type header collapses it. Types are ordered alphabetically by default (e.g. `FIXME`, `Test`, `TODO`, `WIP`); drag a type row (grip handle on the right) to move it before or after another type. The custom order is saved in `data.json` and restored across notes and sessions.
+- **Marker Tree sidebar view** — a right-sidebar tab with the Marker Tree icon (from Gruntfuggly/todo-tree, MIT) that lists every marker in the current note for all enabled built-in and custom highlighters:
+  - **Two grouping modes**, switched from the toolbar (outline/tree icon = group by heading; Marker Tree icon = group by marker type):
+    - **By heading** (default) — markers are grouped by their nearest Markdown heading and each heading starts collapsed; click a heading to expand or collapse its markers.
+    - **By type** — markers are grouped by marker type (built-in and custom, enabled types present in the note only). Type groups are expanded by default and clicking a type header collapses it. Types are ordered alphabetically by default (e.g. `FIXME`, `Test`, `TODO`, `WIP`); drag a type row (grip handle on the right) to move it before or after another type. The custom order is saved in `data.json` and restored across notes and sessions.
   - Each row shows a colored keyword badge (using that highlighter's background, border and style) followed by a one-line, ellipsis-truncated summary of the original text after the keyword (inline Markdown markers are stripped; hover shows the full remainder).
-  - Clicking a todo jumps to that line in the editor.
-  - Fenced code blocks and YAML frontmatter are ignored so code examples do not appear as todos.
-  - The view updates live as you switch notes or edit. It opens automatically whenever the plugin loads and the tab is missing (first enable, plugin reload/update, re-enable) unless you closed the tab yourself; reopen it from the ribbon icon or the `Open todo tree` command.
+  - Clicking a marker jumps to that line in the editor.
+  - Fenced code blocks and YAML frontmatter are ignored so code examples do not appear as markers.
+  - The view updates live as you switch notes or edit. It opens automatically whenever the plugin loads and the tab is missing (first enable, plugin reload/update, re-enable) unless you closed the tab yourself; reopen it from the ribbon icon or the `Open marker tree` command.
 - **Built-in presets:**
 
   | Keyword | Meaning | Background | Border | Style |
@@ -60,7 +60,7 @@ An Obsidian plugin that highlights marker keywords such as `TODO:`, `FIXME:`, `W
 - Keywords are highlighted automatically as you type or read. Because decorations are applied at render time, toggling the plugin off removes all highlighting immediately and your notes stay untouched.
 - Colors are chosen automatically for readable text contrast based on the background color.
 - Multiple highlighters are supported; if one keyword is a prefix of another, the longer keyword wins.
-- **Todo Tree** lives in the right sidebar. Use the toolbar toggle to switch between grouping by heading and grouping by todo type. In either mode, click a group row to expand/collapse it and click any todo to move the cursor there; in the type mode, drag a type row to reorder the groups. If you close the tab, use the ribbon icon (the same Todo Tree icon) or the `Open todo tree` command to reopen it.
+- **Marker Tree** lives in the right sidebar. Use the toolbar toggle to switch between grouping by heading and grouping by marker type. In either mode, click a group row to expand/collapse it and click any marker to move the cursor there; in the type mode, drag a type row to reorder the groups. If you close the tab, use the ribbon icon (the same Marker Tree icon) or the `Open marker tree` command to reopen it.
 
 ## Development
 
@@ -92,8 +92,8 @@ src/
 │   ├── presets.ts        # built-in presets, seeding and legacy migration
 │   ├── keyword.ts        # literal keyword matching and symbol warning check
 │   ├── style.ts          # item normalization, CSS variables, contrast text
-│   ├── collect.ts        # markdown todo scanning and summaries
-│   └── grouping.ts       # grouping by todo type and reorder helpers
+│   ├── collect.ts        # markdown marker scanning and summaries
+│   └── grouping.ts       # grouping by marker type and reorder helpers
 ├── editor/
 │   ├── codemirror.ts     # CodeMirror 6 MatchDecorator extension
 │   └── reading-view.ts   # reading-view post-processor
@@ -102,7 +102,7 @@ src/
 │   ├── number-stepper.ts # hold-to-repeat ±1 numeric stepper
 │   └── color-control.ts  # color swatch, popover and palette
 └── view/
-    └── todo-tree-view.ts # right-sidebar Todo Tree ItemView
+    └── marker-tree-view.ts # right-sidebar Marker Tree ItemView
 tests/                    # Vitest unit tests (core logic)
 styles.css                # all visual styles (loaded by Obsidian)
 ```

@@ -1,10 +1,10 @@
 import type {
 	CompiledMatcher,
-	TodoTreeScan,
-	TodoTreeTypeGroup,
+	MarkerTreeScan,
+	MarkerTreeTypeGroup,
 } from './types';
 
-export function compareTodoTypeEntries(
+export function compareMarkerTypeEntries(
 	a: { key: string },
 	b: { key: string }
 ): number {
@@ -15,15 +15,15 @@ export function compareTodoTypeEntries(
 	return String(a.key || '').localeCompare(String(b.key || ''));
 }
 
-// Regroups the heading-based scan result by enabled todo type. Types present in
-// the note follow the user's saved order first; any new/unlisted type is
+// Regroups the heading-based scan result by enabled marker type. Types present
+// in the note follow the user's saved order first; any new/unlisted type is
 // appended in alphabetical order (e.g. fixme, test, todo, wip).
-export function groupTodosByType(
-	tree: TodoTreeScan | null | undefined,
+export function groupMarkersByType(
+	tree: MarkerTreeScan | null | undefined,
 	compiled: CompiledMatcher | null | undefined,
 	savedOrder?: readonly string[] | null
-): TodoTreeTypeGroup[] {
-	const buckets = new Map<string, TodoTreeTypeGroup>();
+): MarkerTreeTypeGroup[] {
+	const buckets = new Map<string, MarkerTreeTypeGroup>();
 	const entries = compiled && Array.isArray(compiled.entries) ? compiled.entries : [];
 	for (const entry of entries) {
 		buckets.set(entry.core, { key: entry.core, entry, items: [] });
@@ -38,7 +38,7 @@ export function groupTodosByType(
 	}
 	const present = Array.from(buckets.values()).filter((bucket) => bucket.items.length > 0);
 	const byKey = new Map(present.map((bucket) => [bucket.key, bucket]));
-	const ordered: TodoTreeTypeGroup[] = [];
+	const ordered: MarkerTreeTypeGroup[] = [];
 	const used = new Set<string>();
 	const legacyOrderKey = (key: string): string =>
 		(key || '').replace(/[:：]+$/, '').toLowerCase();
@@ -65,7 +65,7 @@ export function groupTodosByType(
 	}
 	const rest = present
 		.filter((bucket) => !used.has(bucket.key))
-		.sort(compareTodoTypeEntries);
+		.sort(compareMarkerTypeEntries);
 	ordered.push(...rest);
 	return ordered;
 }

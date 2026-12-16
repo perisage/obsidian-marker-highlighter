@@ -1,9 +1,9 @@
 export type HighlightStyle = 'realistic' | 'rounded' | 'square' | 'pill';
 
-export type TodoTreeMode = 'heading' | 'type';
+export type MarkerTreeMode = 'heading' | 'type';
 
 /** A single highlighter entry as persisted in data.json. */
-export interface TodoItem {
+export interface MarkerItem {
 	keyword: string;
 	color: string;
 	borderColor: string;
@@ -18,7 +18,7 @@ export interface TodoItem {
 /** One enabled keyword inside a compiled matcher. */
 export interface MatcherEntry {
 	core: string;
-	item: TodoItem;
+	item: MarkerItem;
 }
 
 export interface CompiledMatcher {
@@ -28,15 +28,15 @@ export interface CompiledMatcher {
 }
 
 export interface MarkerHighlighterSettings {
-	items: TodoItem[];
+	items: MarkerItem[];
 	treeDismissed: boolean;
-	treeMode: TodoTreeMode;
+	treeMode: MarkerTreeMode;
 	treeTypeOrder: string[];
 	presetSeedVersion: number;
 }
 
-/** A todo occurrence found by the line scanner. */
-export interface TodoTreeItem {
+/** A marker occurrence found by the line scanner. */
+export interface MarkerTreeItem {
 	line: number;
 	ch: number;
 	matched: string;
@@ -46,23 +46,23 @@ export interface TodoTreeItem {
 	fullLine: string;
 }
 
-export interface TodoTreeHeadingGroup {
+export interface MarkerTreeHeadingGroup {
 	key: string;
 	level: number;
 	text: string;
 	line: number;
-	items: TodoTreeItem[];
+	items: MarkerTreeItem[];
 }
 
-export interface TodoTreeScan {
-	groups: TodoTreeHeadingGroup[];
+export interface MarkerTreeScan {
+	groups: MarkerTreeHeadingGroup[];
 	total: number;
 }
 
-export interface TodoTreeTypeGroup {
+export interface MarkerTreeTypeGroup {
 	key: string;
 	entry: MatcherEntry;
-	items: TodoTreeItem[];
+	items: MarkerTreeItem[];
 }
 
 export interface HighlightRuntime {

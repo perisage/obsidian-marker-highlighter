@@ -595,10 +595,10 @@
 }
 
 /* =========================================================================
-   Todo Tree sidebar view
+   Marker Tree sidebar view
    ========================================================================= */
 
-.todo-tree-view {
+.marker-tree-view {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -608,7 +608,7 @@
     font-size: var(--font-ui-small);
 }
 
-.todo-tree-toolbar {
+.marker-tree-toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -618,7 +618,7 @@
     border-bottom: 1px solid var(--background-modifier-border);
 }
 
-.todo-tree-title-wrap {
+.marker-tree-title-wrap {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -626,23 +626,23 @@
     min-width: 0;
 }
 
-.todo-tree-title-icon {
+.marker-tree-title-icon {
     display: inline-flex;
     color: var(--text-muted);
 }
 
-.todo-tree-title-icon svg {
+.marker-tree-title-icon svg {
     width: 16px;
     height: 16px;
 }
 
-.todo-tree-title {
+.marker-tree-title {
     font-size: var(--font-ui-small);
     font-weight: 600;
     white-space: nowrap;
 }
 
-.todo-tree-count {
+.marker-tree-count {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -657,7 +657,7 @@
     flex: 0 0 auto;
 }
 
-.todo-tree-icon-button {
+.marker-tree-icon-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -673,28 +673,28 @@
     flex: 0 0 auto;
 }
 
-.todo-tree-icon-button:hover {
+.marker-tree-icon-button:hover {
     background-color: var(--background-modifier-hover);
     color: var(--text-normal);
 }
 
-.todo-tree-icon-button svg {
+.marker-tree-icon-button svg {
     width: 15px;
     height: 15px;
 }
 
-.todo-tree-list {
+.marker-tree-list {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     padding: 6px 6px 12px;
 }
 
-.todo-tree-node {
+.marker-tree-node {
     min-width: 0;
 }
 
-.todo-tree-row {
+.marker-tree-row {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -705,16 +705,16 @@
     user-select: none;
 }
 
-.todo-tree-row:hover {
+.marker-tree-row:hover {
     background-color: var(--background-modifier-hover);
 }
 
-.todo-tree-row:focus-visible {
+.marker-tree-row:focus-visible {
     outline: 2px solid var(--interactive-accent);
     outline-offset: -2px;
 }
 
-.todo-tree-chevron {
+.marker-tree-chevron {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -725,33 +725,33 @@
     transition: transform 0.12s ease;
 }
 
-.todo-tree-chevron svg {
+.marker-tree-chevron svg {
     width: 14px;
     height: 14px;
 }
 
-.todo-tree-chevron.is-expanded {
+.marker-tree-chevron.is-expanded {
     transform: rotate(90deg);
 }
 
-.todo-tree-root-row {
+.marker-tree-root-row {
     font-weight: 600;
 }
 
-.todo-tree-file-icon {
+.marker-tree-file-icon {
     display: inline-flex;
     align-items: center;
     color: var(--text-muted);
     flex: 0 0 auto;
 }
 
-.todo-tree-file-icon svg {
+.marker-tree-file-icon svg {
     width: 15px;
     height: 15px;
 }
 
-.todo-tree-root-label,
-.todo-tree-heading-text {
+.marker-tree-root-label,
+.marker-tree-heading-text {
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
@@ -759,7 +759,7 @@
     white-space: nowrap;
 }
 
-.todo-tree-badge {
+.marker-tree-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -775,13 +775,13 @@
     flex: 0 0 auto;
 }
 
-.todo-tree-children {
+.marker-tree-children {
     margin-left: 10px;
     padding-left: 8px;
     border-left: 1px solid var(--background-modifier-border);
 }
 
-.todo-tree-heading-level {
+.marker-tree-heading-level {
     flex: 0 0 auto;
     padding: 0 3px;
     border: 1px solid var(--background-modifier-border);
@@ -792,13 +792,13 @@
     line-height: 1.5;
 }
 
-.todo-tree-item-row {
+.marker-tree-item-row {
     gap: 8px;
     padding-left: 8px;
 }
 
-.todo-tree-keyword.cc-tag,
-.todo-tree-type-keyword.cc-tag {
+.marker-tree-keyword.cc-tag,
+.marker-tree-type-keyword.cc-tag {
     display: inline-block;
     flex: 0 0 auto;
     margin: 0;
@@ -809,7 +809,7 @@
     white-space: nowrap;
 }
 
-.todo-tree-content {
+.marker-tree-content {
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
@@ -819,11 +819,11 @@
     font-size: var(--font-ui-smaller);
 }
 
-.todo-tree-item-row:hover .todo-tree-content {
+.marker-tree-item-row:hover .marker-tree-content {
     color: var(--text-normal);
 }
 
-.todo-tree-empty {
+.marker-tree-empty {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -835,23 +835,23 @@
     text-align: center;
 }
 
-.todo-tree-empty-icon {
+.marker-tree-empty-icon {
     display: inline-flex;
     opacity: 0.7;
 }
 
-.todo-tree-empty-icon svg {
+.marker-tree-empty-icon svg {
     width: 24px;
     height: 24px;
 }
 
-/* ---- Todo Tree mode switch & type grouping ---- */
+/* ---- Marker Tree mode switch & type grouping ---- */
 
-.todo-tree-toolbar {
+.marker-tree-toolbar {
     justify-content: flex-start;
 }
 
-.todo-tree-mode-switch {
+.marker-tree-mode-switch {
     display: flex;
     align-items: center;
     gap: 2px;
@@ -861,7 +861,7 @@
     background-color: var(--background-modifier-hover);
 }
 
-.todo-tree-mode-btn {
+.marker-tree-mode-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -876,33 +876,33 @@
     cursor: pointer;
 }
 
-.todo-tree-mode-btn:hover {
+.marker-tree-mode-btn:hover {
     color: var(--text-normal);
 }
 
-.todo-tree-mode-btn.is-active {
+.marker-tree-mode-btn.is-active {
     background-color: var(--background-primary);
     color: var(--text-normal);
     box-shadow: var(--shadow-s, 0 1px 2px rgba(0, 0, 0, 0.15));
 }
 
-.todo-tree-mode-btn svg {
+.marker-tree-mode-btn svg {
     width: 14px;
     height: 14px;
 }
 
-.todo-tree-type-row {
+.marker-tree-type-row {
     gap: 8px;
 }
 
-.todo-tree-type-keyword.cc-tag {
+.marker-tree-type-keyword.cc-tag {
     margin-right: auto;
     max-width: 58%;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.todo-tree-drag-handle {
+.marker-tree-drag-handle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -914,25 +914,25 @@
     cursor: grab;
 }
 
-.todo-tree-type-row:hover .todo-tree-drag-handle {
+.marker-tree-type-row:hover .marker-tree-drag-handle {
     opacity: 1;
     color: var(--text-muted);
 }
 
-.todo-tree-drag-handle svg {
+.marker-tree-drag-handle svg {
     width: 14px;
     height: 14px;
 }
 
-.todo-tree-type-row.is-dragging {
+.marker-tree-type-row.is-dragging {
     opacity: 0.4;
 }
 
-.todo-tree-type-row.is-drop-before {
+.marker-tree-type-row.is-drop-before {
     box-shadow: inset 0 2px 0 var(--interactive-accent);
 }
 
-.todo-tree-type-row.is-drop-after {
+.marker-tree-type-row.is-drop-after {
     box-shadow: inset 0 -2px 0 var(--interactive-accent);
 }
 

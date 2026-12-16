@@ -1,9 +1,9 @@
 import { MarkdownView, Plugin, addIcon, type WorkspaceLeaf } from 'obsidian';
 import {
 	PRESET_SEED_VERSION,
-	TODO_TREE_ICON_ID,
-	TODO_TREE_ICON_SVG,
-	VIEW_TYPE_TODO_TREE,
+	MARKER_TREE_ICON_ID,
+	MARKER_TREE_ICON_SVG,
+	VIEW_TYPE_MARKER_TREE,
 } from './core/constants';
 import { buildMatcher } from './core/keyword';
 import {
@@ -15,11 +15,11 @@ import { normalizeItem } from './core/style';
 import type {
 	HighlightRuntime,
 	MarkerHighlighterSettings,
-	TodoItem,
+	MarkerItem,
 } from './core/types';
 import { buildEditorExtension, refreshEffect } from './editor/codemirror';
 import { decorateReadingView } from './editor/reading-view';
-import { TodoTreeView } from './view/todo-tree-view';
+import { MarkerTreeView } from './view/marker-tree-view';
 import { MarkerHighlighterSettingTab } from './settings/tab';
 
 interface SavedData {
@@ -41,7 +41,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 	async onload(): Promise<void> {
 		await this.loadSettings();
 
-		addIcon(TODO_TREE_ICON_ID, TODO_TREE_ICON_SVG);
+		addIcon(MARKER_TREE_ICON_ID, MARKER_TREE_ICON_SVG);
 		this.runtime = { compiled: buildMatcher(this.settings) };
 		this.registerEditorExtension(buildEditorExtension(this.runtime));
 
@@ -58,13 +58,13 @@ export default class MarkerHighlighterPlugin extends Plugin {
 			})
 		);
 
-		this.registerView(VIEW_TYPE_TODO_TREE, (leaf) => new TodoTreeView(leaf, this));
-		this.addRibbonIcon(TODO_TREE_ICON_ID, 'Open todo tree', () => {
+		this.registerView(VIEW_TYPE_MARKER_TREE, (leaf) => new MarkerTreeView(leaf, this));
+		this.addRibbonIcon(MARKER_TREE_ICON_ID, 'Open marker tree', () => {
 			void this.activateView();
 		});
 		this.addCommand({
-			id: 'open-todo-tree',
-			name: 'Open todo tree',
+			id: 'open-marker-tree',
+			name: 'Open marker tree',
 			callback: () => {
 				void this.activateView();
 			},
@@ -72,7 +72,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 
 		this.addSettingTab(new MarkerHighlighterSettingTab(this.app, this));
 
-		// Auto-open the Todo Tree when the plugin loads and the tab is missing
+		// Auto-open the Marker Tree when the plugin loads and the tab is missing
 		// (first install, plugin reload/update, re-enable) unless the user
 		// deliberately closed the tab. `layout-change` detection is only armed
 		// after the layout has finished restoring so startup/shutdown never
@@ -83,7 +83,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 			this.app.workspace.on('layout-change', () => {
 				if (!this._treeReady) return;
 				const hasTree =
-					this.app.workspace.getLeavesOfType(VIEW_TYPE_TODO_TREE).length > 0;
+					this.app.workspace.getLeavesOfType(VIEW_TYPE_MARKER_TREE).length > 0;
 				if (hasTree) {
 					this._hadTreeLeaf = true;
 					if (this.settings.treeDismissed) {
@@ -101,12 +101,12 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		this.app.workspace.onLayoutReady(() => {
 			this._treeReady = true;
 			this._hadTreeLeaf =
-				this.app.workspace.getLeavesOfType(VIEW_TYPE_TODO_TREE).length > 0;
+				this.app.workspace.getLeavesOfType(VIEW_TYPE_MARKER_TREE).length > 0;
 			if (this._hadTreeLeaf && this.settings.treeDismissed) {
 				this.settings.treeDismissed = false;
 				void this.saveSettings();
 			}
-			void this.ensureTodoTreeOpen();
+			void this.ensureMarkerTreeOpen();
 		});
 	}
 
@@ -114,7 +114,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		const saved = (await this.loadData()) as SavedData | null;
 		const savedItems = saved && Array.isArray(saved.items) ? saved.items : null;
 		const hasSavedItems = savedItems !== null;
-		let items: TodoItem[] = (savedItems ?? defaultItems()).map((raw: unknown) => {
+		let items: MarkerItem[] = (savedItems ?? defaultItems()).map((raw: unknown) => {
 			const item = normalizeItem(raw);
 			// Legacy data.json entries predate the `preset` flag: classify
 			// them by whether the keyword is a built-in preset.
@@ -163,10 +163,10 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		await this.saveData(this.settings);
 	}
 
-	// Reorder types for "Group by todo type". Visible types are stored in the
+	// Reorder types for "Group by marker type". Visible types are stored in the
 	// dragged order; previously saved but currently absent types keep their
 	// relative order after them so they do not jump back to alphabetical order.
-	async setTodoTreeTypeOrder(order: string[]): Promise<void> {
+	async setMarkerTreeTypeOrder(order: string[]): Promise<void> {
 		const next: string[] = [];
 		const seen = new Set<string>();
 		const add = (key: unknown) => {
@@ -180,22 +180,22 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		return this.saveSettings();
 	}
 
-	/* ---- Todo Tree sidebar ---- */
+	/* ---- Marker Tree sidebar ---- */
 
 	async activateView(): Promise<void> {
 		const { workspace } = this.app;
 		let leaf: WorkspaceLeaf | null =
-			workspace.getLeavesOfType(VIEW_TYPE_TODO_TREE)[0] ?? null;
+			workspace.getLeavesOfType(VIEW_TYPE_MARKER_TREE)[0] ?? null;
 		if (!leaf) {
 			if (typeof workspace.ensureSideLeaf === 'function') {
-				leaf = await workspace.ensureSideLeaf(VIEW_TYPE_TODO_TREE, 'right', {
+				leaf = await workspace.ensureSideLeaf(VIEW_TYPE_MARKER_TREE, 'right', {
 					active: true,
 					reveal: true,
 				});
 			} else {
 				leaf = workspace.getRightLeaf(false);
 				if (!leaf) return;
-				await leaf.setViewState({ type: VIEW_TYPE_TODO_TREE, active: true });
+				await leaf.setViewState({ type: VIEW_TYPE_MARKER_TREE, active: true });
 			}
 		}
 		if (leaf) await workspace.revealLeaf(leaf);
@@ -210,9 +210,9 @@ export default class MarkerHighlighterPlugin extends Plugin {
 	// closes the tab manually, `layout-change` persists treeDismissed = true and
 	// this no longer reopens it; using the ribbon icon or command opens it again
 	// and clears the flag.
-	async ensureTodoTreeOpen(): Promise<void> {
+	async ensureMarkerTreeOpen(): Promise<void> {
 		if (this.settings.treeDismissed) return;
-		if (this.app.workspace.getLeavesOfType(VIEW_TYPE_TODO_TREE).length > 0) return;
+		if (this.app.workspace.getLeavesOfType(VIEW_TYPE_MARKER_TREE).length > 0) return;
 		await this.activateView();
 	}
 
@@ -242,13 +242,13 @@ export default class MarkerHighlighterPlugin extends Plugin {
 			editor.scrollIntoView({ from: pos, to: pos }, true);
 			editor.focus();
 		} catch (error) {
-			console.error('Marker Highlighter: failed to reveal todo', error);
+			console.error('Marker Highlighter: failed to reveal marker', error);
 		}
 	}
 
-	refreshTodoTreeViews(): void {
-		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_TODO_TREE)) {
-			if (leaf.view instanceof TodoTreeView) leaf.view.refreshTree();
+	refreshMarkerTreeViews(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MARKER_TREE)) {
+			if (leaf.view instanceof MarkerTreeView) leaf.view.refreshTree();
 		}
 	}
 
@@ -269,7 +269,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 
 	async refreshHighlights(): Promise<void> {
 		this.runtime.compiled = buildMatcher(this.settings);
-		this.refreshTodoTreeViews();
+		this.refreshMarkerTreeViews();
 		this.app.workspace.iterateAllLeaves((leaf) => {
 			const view = leaf.view;
 			if (view instanceof MarkdownView) {

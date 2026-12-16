@@ -1,6 +1,6 @@
 import { normalizeKeyword } from './keyword';
 import { clampBorderWidth, normalizeItem, normalizeStyle } from './style';
-import type { HighlightStyle, TodoItem } from './types';
+import type { HighlightStyle, MarkerItem } from './types';
 
 interface PresetSeed {
 	keyword: string;
@@ -133,13 +133,13 @@ const DEFAULT_PRESET_SEEDS: PresetSeed[] = [
 	},
 ];
 
-export function defaultItems(): TodoItem[] {
+export function defaultItems(): MarkerItem[] {
 	return DEFAULT_PRESET_SEEDS.map((seed) => normalizeItem({ ...seed, preset: true }));
 }
 
 // Restore every built-in preset to its default look while keeping all custom
 // highlighters (in their existing order) untouched.
-export function resetBuiltinPresets(items: TodoItem[]): TodoItem[] {
+export function resetBuiltinPresets(items: MarkerItem[]): MarkerItem[] {
 	const customItems = items.filter((item) => item.preset !== true);
 	return [...defaultItems(), ...customItems];
 }
@@ -180,15 +180,15 @@ export const BUILTIN_PRESET_KEY_SET = new Set(
 // keyword is not already configured (matched case-insensitively), keeping all
 // user customisations and custom items untouched. Built-in items that still
 // have their untouched legacy styling are upgraded to the refined preset look.
-export function mergeBuiltinPresets(items: TodoItem[]): {
-	items: TodoItem[];
+export function mergeBuiltinPresets(items: MarkerItem[]): {
+	items: MarkerItem[];
 	changed: boolean;
 } {
 	const presets = defaultItems();
 	const presetByKey = new Map(
 		presets.map((preset) => [normalizeKeyword(preset.keyword).toLowerCase(), preset])
 	);
-	const matchesLegacyStyle = (item: TodoItem, legacy: LegacyPresetStyle): boolean =>
+	const matchesLegacyStyle = (item: MarkerItem, legacy: LegacyPresetStyle): boolean =>
 		item.color.toLowerCase() === legacy.color.toLowerCase() &&
 		item.borderColor.toLowerCase() === legacy.borderColor.toLowerCase() &&
 		clampBorderWidth(item.borderWidth) === clampBorderWidth(legacy.borderWidth) &&

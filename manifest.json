@@ -3,7 +3,7 @@
 	"name": "Marker Highlighter",
 	"version": "1.14.0",
 	"minAppVersion": "1.7.2",
-	"description": "Highlight TODO:, FIXME:, WIP:, BUG:, NOTE:, REVIEW: and custom markers with semantic colors, borders and style presets, plus a Todo Tree sidebar grouped by heading or draggable marker type.",
+	"description": "Highlight TODO:, FIXME:, WIP:, BUG:, NOTE:, REVIEW: and custom markers with semantic colors, borders and style presets, plus a Marker Tree sidebar grouped by heading or draggable marker type.",
 	"author": "PeriSage",
 	"isDesktopOnly": false
 }

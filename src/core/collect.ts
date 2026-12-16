@@ -2,8 +2,8 @@ import { resolveEntry } from './keyword';
 import type {
 	CompiledMatcher,
 	MatcherEntry,
-	TodoTreeHeadingGroup,
-	TodoTreeScan,
+	MarkerTreeHeadingGroup,
+	MarkerTreeScan,
 } from './types';
 
 const ATX_HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
@@ -23,10 +23,10 @@ export function stripInlineMarkdown(text: string | null | undefined): string {
 		.trim();
 }
 
-// Readable one-line summary of the text following a todo keyword: inline
+// Readable one-line summary of the text following a marker keyword: inline
 // Markdown syntax is removed and whitespace collapsed so the sidebar can
 // truncate it with an ellipsis.
-export function summarizeTodoRest(raw: string | null | undefined): string {
+export function summarizeMarkerRest(raw: string | null | undefined): string {
 	return stripInlineMarkdown(raw).replace(/\s+/g, ' ').trim();
 }
 
@@ -62,18 +62,18 @@ interface ScanMatch {
 	entry: MatcherEntry;
 }
 
-// Collects todos from a note, grouped by the nearest preceding Markdown
+// Collects markers from a note, grouped by the nearest preceding Markdown
 // heading. Fenced code blocks and YAML frontmatter are skipped so example
 // snippets do not pollute the tree. Uses the same compiled matcher as the
 // editor/reading-view highlighting, so custom and built-in keywords behave
 // identically.
-export function collectTodosFromText(
+export function collectMarkersFromText(
 	text: string | null | undefined,
 	compiled: CompiledMatcher | null | undefined
-): TodoTreeScan {
+): MarkerTreeScan {
 	const lines = (text || '').split(/\r?\n/);
-	const groups: TodoTreeHeadingGroup[] = [];
-	const groupByKey = new Map<string, TodoTreeHeadingGroup>();
+	const groups: MarkerTreeHeadingGroup[] = [];
+	const groupByKey = new Map<string, MarkerTreeHeadingGroup>();
 	const headingOccurrences = new Map<string, number>();
 	let total = 0;
 
@@ -180,7 +180,7 @@ export function collectTodosFromText(
 				ch: cur.index,
 				matched: cur.matched,
 				rest,
-				summary: summarizeTodoRest(rest),
+				summary: summarizeMarkerRest(rest),
 				entry: cur.entry,
 				fullLine: line.trim(),
 			});

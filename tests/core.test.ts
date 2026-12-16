@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-	collectTodosFromText,
+	collectMarkersFromText,
 	stripInlineMarkdown,
-	summarizeTodoRest,
+	summarizeMarkerRest,
 } from '../src/core/collect';
 import {
-	compareTodoTypeEntries,
-	groupTodosByType,
+	compareMarkerTypeEntries,
+	groupMarkersByType,
 	moveTypeKey,
 } from '../src/core/grouping';
 import {
@@ -28,7 +28,7 @@ import {
 	normalizeItem,
 	normalizeStyle,
 } from '../src/core/style';
-import type { TodoItem } from '../src/core/types';
+import type { MarkerItem } from '../src/core/types';
 
 function matches(compiled: ReturnType<typeof buildMatcher>, text: string): string[] {
 	const regexp = compiled.regexp;
@@ -37,7 +37,7 @@ function matches(compiled: ReturnType<typeof buildMatcher>, text: string): strin
 	return Array.from(text.matchAll(re), (m) => m[0]);
 }
 
-function customItem(overrides: Partial<TodoItem>): TodoItem {
+function customItem(overrides: Partial<MarkerItem>): MarkerItem {
 	return {
 		...normalizeItem({}),
 		preset: false,
@@ -196,7 +196,7 @@ describe('keyword validation and styles', () => {
 
 describe('preset migration', () => {
 	it('seeds missing presets without touching custom items or deletions', () => {
-		const existing: TodoItem[] = [
+		const existing: MarkerItem[] = [
 			customItem({ keyword: 'CUSTOM:', color: '#ffffff' }),
 			normalizeItem({ keyword: 'BUG:', color: '#ffb3b3', borderColor: '#c53030', borderWidth: 1.5, style: 'square', enabled: false, preset: true }),
 		];
@@ -283,15 +283,15 @@ describe('preset migration', () => {
 	});
 });
 
-describe('Todo Tree collection and grouping', () => {
+describe('Marker Tree collection and grouping', () => {
 	it('strips inline markdown for summaries', () => {
 		expect(stripInlineMarkdown('**bold** [link](url) `code`')).toBe('bold link code');
-		expect(summarizeTodoRest('  fix [[Note|the   bug]] #tag  ')).toBe(
+		expect(summarizeMarkerRest('  fix [[Note|the   bug]] #tag  ')).toBe(
 			'fix the bug #tag'
 		);
 	});
 
-	it('collects todos under headings, skipping frontmatter and fences', () => {
+	it('collects markers under headings, skipping frontmatter and fences', () => {
 		const compiled = buildMatcher({ items: defaultItems() });
 		const text = [
 			'---',
@@ -308,7 +308,7 @@ describe('Todo Tree collection and grouping', () => {
 			'TODO: and FIXME: same line',
 			'',
 		].join('\n');
-		const tree = collectTodosFromText(text, compiled);
+		const tree = collectMarkersFromText(text, compiled);
 		expect(tree.total).toBe(4);
 		expect(tree.groups.map((group) => group.text)).toEqual([
 			'Heading one',
@@ -321,18 +321,18 @@ describe('Todo Tree collection and grouping', () => {
 
 	it('groups by type with saved order and legacy colon-less keys', () => {
 		const compiled = buildMatcher({ items: defaultItems() });
-		const tree = collectTodosFromText(
+		const tree = collectMarkersFromText(
 			'TODO: a\nFIXME: b\nWIP: c\nTEST: d\n',
 			compiled
 		);
-		const grouped = groupTodosByType(tree, compiled, ['WIP', 'TEST:']);
+		const grouped = groupMarkersByType(tree, compiled, ['WIP', 'TEST:']);
 		expect(grouped.map((group) => group.key)).toEqual([
 			'WIP:',
 			'TEST:',
 			'FIXME:',
 			'TODO:',
 		]);
-		expect(compareTodoTypeEntries({ key: 'BUG:' }, { key: 'fixme:' })).toBeLessThan(0);
+		expect(compareMarkerTypeEntries({ key: 'BUG:' }, { key: 'fixme:' })).toBeLessThan(0);
 	});
 
 	it('moves type keys before or after the drop target', () => {

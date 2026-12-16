@@ -1,20 +1,20 @@
 import { ItemView, setIcon, type WorkspaceLeaf } from 'obsidian';
-import { collectTodosFromText } from '../core/collect';
-import { TODO_TREE_ICON_ID, VIEW_TYPE_TODO_TREE } from '../core/constants';
-import { groupTodosByType, moveTypeKey } from '../core/grouping';
+import { collectMarkersFromText } from '../core/collect';
+import { MARKER_TREE_ICON_ID, VIEW_TYPE_MARKER_TREE } from '../core/constants';
+import { groupMarkersByType, moveTypeKey } from '../core/grouping';
 import { buildInlineStyle, tagClasses } from '../core/style';
 import type {
 	CompiledMatcher,
 	MarkerHighlighterSettings,
-	TodoTreeItem,
-	TodoTreeScan,
+	MarkerTreeItem,
+	MarkerTreeScan,
 } from '../core/types';
 import type MarkerHighlighterPlugin from '../main';
 
-export class TodoTreeView extends ItemView {
+export class MarkerTreeView extends ItemView {
 	plugin: MarkerHighlighterPlugin;
 	private expandedHeadings = new Set<string>();
-	// Types in "Group by todo type" are expanded by default; this set only
+	// Types in "Group by marker type" are expanded by default; this set only
 	// tracks the ones the user explicitly collapsed.
 	private collapsedTypes = new Set<string>();
 	private rootExpanded = true;
@@ -36,36 +36,36 @@ export class TodoTreeView extends ItemView {
 	}
 
 	getViewType(): string {
-		return VIEW_TYPE_TODO_TREE;
+		return VIEW_TYPE_MARKER_TREE;
 	}
 
 	getDisplayText(): string {
-		return 'Todo tree';
+		return 'Marker tree';
 	}
 
 	getIcon(): string {
-		return TODO_TREE_ICON_ID;
+		return MARKER_TREE_ICON_ID;
 	}
 
 	async onOpen(): Promise<void> {
 		this.contentEl.empty();
-		this.contentEl.addClass('todo-tree-view');
+		this.contentEl.addClass('marker-tree-view');
 
-		const toolbar = this.contentEl.createDiv({ cls: 'todo-tree-toolbar' });
-		const titleWrap = toolbar.createDiv({ cls: 'todo-tree-title-wrap' });
-		const titleIcon = titleWrap.createSpan({ cls: 'todo-tree-title-icon' });
-		setIcon(titleIcon, TODO_TREE_ICON_ID);
-		titleWrap.createSpan({ cls: 'todo-tree-title', text: 'Todo tree' });
-		this.countEl = titleWrap.createSpan({ cls: 'todo-tree-count', text: '0' });
+		const toolbar = this.contentEl.createDiv({ cls: 'marker-tree-toolbar' });
+		const titleWrap = toolbar.createDiv({ cls: 'marker-tree-title-wrap' });
+		const titleIcon = titleWrap.createSpan({ cls: 'marker-tree-title-icon' });
+		setIcon(titleIcon, MARKER_TREE_ICON_ID);
+		titleWrap.createSpan({ cls: 'marker-tree-title', text: 'Marker tree' });
+		this.countEl = titleWrap.createSpan({ cls: 'marker-tree-count', text: '0' });
 
-		const modeSwitch = toolbar.createDiv({ cls: 'todo-tree-mode-switch' });
+		const modeSwitch = toolbar.createDiv({ cls: 'marker-tree-mode-switch' });
 		const makeModeButton = (
 			mode: 'heading' | 'type',
 			iconName: string,
 			label: string
 		): HTMLButtonElement => {
 			const btn = modeSwitch.createEl('button', {
-				cls: 'todo-tree-mode-btn',
+				cls: 'marker-tree-mode-btn',
 				attr: {
 					type: 'button',
 					'aria-label': label,
@@ -82,24 +82,24 @@ export class TodoTreeView extends ItemView {
 		};
 		this.modeButtons = {
 			// Heading mode follows the note's outline structure; type mode
-			// groups todos by todo type, so it reuses the Todo Tree icon.
+			// groups markers by marker type, so it reuses the Marker Tree icon.
 			heading: makeModeButton('heading', 'list-tree', 'Group by heading'),
-			type: makeModeButton('type', TODO_TREE_ICON_ID, 'Group by todo type'),
+			type: makeModeButton('type', MARKER_TREE_ICON_ID, 'Group by marker type'),
 		};
 		this.syncModeButtons();
 
 		const refreshBtn = toolbar.createEl('button', {
-			cls: 'todo-tree-icon-button',
+			cls: 'marker-tree-icon-button',
 			attr: {
 				type: 'button',
-				'aria-label': 'Refresh todo tree',
-				title: 'Refresh todo tree',
+				'aria-label': 'Refresh marker tree',
+				title: 'Refresh marker tree',
 			},
 		});
 		setIcon(refreshBtn, 'refresh-cw');
 		refreshBtn.addEventListener('click', () => this.refreshTree());
 
-		this.listEl = this.contentEl.createDiv({ cls: 'todo-tree-list' });
+		this.listEl = this.contentEl.createDiv({ cls: 'marker-tree-list' });
 
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', () => {
@@ -199,7 +199,7 @@ export class TodoTreeView extends ItemView {
 			: null;
 		if (!compiled || !compiled.entries || compiled.entries.length === 0) {
 			this.countEl.setText('0');
-			this.renderEmpty('No highlighters enabled.', TODO_TREE_ICON_ID);
+			this.renderEmpty('No highlighters enabled.', MARKER_TREE_ICON_ID);
 			return;
 		}
 
@@ -209,31 +209,31 @@ export class TodoTreeView extends ItemView {
 				: view.editor
 					? view.editor.getValue()
 					: '';
-		const tree: TodoTreeScan = collectTodosFromText(text, compiled);
+		const tree: MarkerTreeScan = collectMarkersFromText(text, compiled);
 		this.countEl.setText(String(tree.total));
 
 		if (tree.total === 0) {
-			this.renderEmpty('No todos in this note.', TODO_TREE_ICON_ID);
+			this.renderEmpty('No markers in this note.', MARKER_TREE_ICON_ID);
 			return;
 		}
 
 		this.listEl.empty();
 		const root = this.listEl.createDiv({
-			cls: 'todo-tree-node todo-tree-root-node',
+			cls: 'marker-tree-node marker-tree-root-node',
 		});
 
-		const rootRow = root.createDiv({ cls: 'todo-tree-row todo-tree-root-row' });
-		const rootChevron = rootRow.createSpan({ cls: 'todo-tree-chevron' });
+		const rootRow = root.createDiv({ cls: 'marker-tree-row marker-tree-root-row' });
+		const rootChevron = rootRow.createSpan({ cls: 'marker-tree-chevron' });
 		setIcon(rootChevron, 'chevron-right');
 		if (this.rootExpanded) rootChevron.addClass('is-expanded');
-		const fileIcon = rootRow.createSpan({ cls: 'todo-tree-file-icon' });
+		const fileIcon = rootRow.createSpan({ cls: 'marker-tree-file-icon' });
 		setIcon(fileIcon, 'file-text');
 		rootRow.createSpan({
-			cls: 'todo-tree-root-label',
+			cls: 'marker-tree-root-label',
 			text: file.basename,
 			attr: { title: file.path },
 		});
-		rootRow.createSpan({ cls: 'todo-tree-badge', text: String(tree.total) });
+		rootRow.createSpan({ cls: 'marker-tree-badge', text: String(tree.total) });
 		rootRow.addEventListener('click', () => {
 			this.rootExpanded = !this.rootExpanded;
 			this.refreshTree();
@@ -241,7 +241,7 @@ export class TodoTreeView extends ItemView {
 
 		if (!this.rootExpanded) return;
 
-		const groupsEl = root.createDiv({ cls: 'todo-tree-children' });
+		const groupsEl = root.createDiv({ cls: 'marker-tree-children' });
 
 		if (this.getGroupMode() === 'type') {
 			this.renderTypeMode(groupsEl, tree, compiled);
@@ -251,30 +251,30 @@ export class TodoTreeView extends ItemView {
 
 		for (const group of tree.groups) {
 			const groupEl = groupsEl.createDiv({
-				cls: 'todo-tree-node todo-tree-heading-group',
+				cls: 'marker-tree-node marker-tree-heading-group',
 			});
 			const expanded = this.expandedHeadings.has(group.key);
 
 			const headingRow = groupEl.createDiv({
-				cls: 'todo-tree-row todo-tree-heading-row',
+				cls: 'marker-tree-row marker-tree-heading-row',
 			});
-			const chevron = headingRow.createSpan({ cls: 'todo-tree-chevron' });
+			const chevron = headingRow.createSpan({ cls: 'marker-tree-chevron' });
 			setIcon(chevron, 'chevron-right');
 			if (expanded) chevron.addClass('is-expanded');
 
 			if (group.level > 0) {
 				headingRow.createSpan({
-					cls: 'todo-tree-heading-level',
+					cls: 'marker-tree-heading-level',
 					text: `H${group.level}`,
 				});
 			}
 			headingRow.createSpan({
-				cls: 'todo-tree-heading-text',
+				cls: 'marker-tree-heading-text',
 				text: group.text,
 				attr: { title: group.text },
 			});
 			headingRow.createSpan({
-				cls: 'todo-tree-badge',
+				cls: 'marker-tree-badge',
 				text: String(group.items.length),
 			});
 			headingRow.addEventListener('click', () => {
@@ -289,20 +289,20 @@ export class TodoTreeView extends ItemView {
 			if (!expanded) continue;
 
 			const itemsEl = groupEl.createDiv({
-				cls: 'todo-tree-children todo-tree-items',
+				cls: 'marker-tree-children marker-tree-items',
 			});
 			for (const item of group.items) {
-				itemsEl.appendChild(this.createTodoRow(item));
+				itemsEl.appendChild(this.createMarkerRow(item));
 			}
 		}
 	}
 
 	private renderTypeMode(
 		groupsEl: HTMLElement,
-		tree: TodoTreeScan,
+		tree: MarkerTreeScan,
 		compiled: CompiledMatcher
 	): void {
-		const typeGroups = groupTodosByType(
+		const typeGroups = groupMarkersByType(
 			tree,
 			compiled,
 			this.plugin.settings ? this.plugin.settings.treeTypeOrder : []
@@ -312,29 +312,29 @@ export class TodoTreeView extends ItemView {
 		for (const group of typeGroups) {
 			const expanded = !this.collapsedTypes.has(group.key);
 			const groupEl = groupsEl.createDiv({
-				cls: 'todo-tree-node todo-tree-type-group',
+				cls: 'marker-tree-node marker-tree-type-group',
 			});
-			const row = groupEl.createDiv({ cls: 'todo-tree-row todo-tree-type-row' });
+			const row = groupEl.createDiv({ cls: 'marker-tree-row marker-tree-type-row' });
 			row.setAttribute('draggable', 'true');
 			row.dataset.typeKey = group.key;
 			row.title = 'Click to expand or collapse · drag to reorder';
 
-			const chevron = row.createSpan({ cls: 'todo-tree-chevron' });
+			const chevron = row.createSpan({ cls: 'marker-tree-chevron' });
 			setIcon(chevron, 'chevron-right');
 			if (expanded) chevron.addClass('is-expanded');
 
 			const rawKeyword =
 				String(group.entry.item.keyword || group.key).trim() || group.key;
 			const keyword = row.createSpan({
-				cls: `${tagClasses(group.entry.item)} todo-tree-type-keyword`,
+				cls: `${tagClasses(group.entry.item)} marker-tree-type-keyword`,
 				text: rawKeyword,
 				attr: { title: rawKeyword },
 			});
 			keyword.setAttribute('style', buildInlineStyle(group.entry.item));
-			row.createSpan({ cls: 'todo-tree-badge', text: String(group.items.length) });
+			row.createSpan({ cls: 'marker-tree-badge', text: String(group.items.length) });
 
 			const handle = row.createSpan({
-				cls: 'todo-tree-drag-handle',
+				cls: 'marker-tree-drag-handle',
 				attr: { 'aria-hidden': 'true', title: 'Drag to reorder' },
 			});
 			setIcon(handle, 'grip-vertical');
@@ -352,10 +352,10 @@ export class TodoTreeView extends ItemView {
 
 			if (!expanded) continue;
 			const itemsEl = groupEl.createDiv({
-				cls: 'todo-tree-children todo-tree-items',
+				cls: 'marker-tree-children marker-tree-items',
 			});
 			for (const item of group.items) {
-				itemsEl.appendChild(this.createTodoRow(item));
+				itemsEl.appendChild(this.createMarkerRow(item));
 			}
 		}
 	}
@@ -363,7 +363,7 @@ export class TodoTreeView extends ItemView {
 	private attachTypeDrag(row: HTMLElement, key: string): void {
 		const clearIndicators = () => {
 			if (!this.listEl) return;
-			this.listEl.querySelectorAll<HTMLElement>('.todo-tree-type-row').forEach((el) => {
+			this.listEl.querySelectorAll<HTMLElement>('.marker-tree-type-row').forEach((el) => {
 				el.removeClass('is-dragging');
 				el.removeClass('is-drop-before');
 				el.removeClass('is-drop-after');
@@ -422,26 +422,26 @@ export class TodoTreeView extends ItemView {
 			const nextOrder = moveTypeKey(this._currentTypeOrder, fromKey, key, before);
 			if (nextOrder.join('\u0000') === this._currentTypeOrder.join('\u0000')) return;
 			this._currentTypeOrder = nextOrder;
-			void this.plugin.setTodoTreeTypeOrder(nextOrder);
+			void this.plugin.setMarkerTreeTypeOrder(nextOrder);
 			this.refreshTree();
 		});
 	}
 
-	private createTodoRow(item: TodoTreeItem): HTMLElement {
+	private createMarkerRow(item: MarkerTreeItem): HTMLElement {
 		const row = createDiv();
-		row.className = 'todo-tree-row todo-tree-item-row';
+		row.className = 'marker-tree-row marker-tree-item-row';
 		row.setAttribute('role', 'button');
 		row.tabIndex = 0;
 		row.title = item.fullLine || `${item.matched} ${item.rest}`.trim();
 
 		const keyword = createSpan();
-		keyword.className = `${tagClasses(item.entry.item)} todo-tree-keyword`;
+		keyword.className = `${tagClasses(item.entry.item)} marker-tree-keyword`;
 		keyword.setAttribute('style', buildInlineStyle(item.entry.item));
 		keyword.textContent = item.matched;
 		row.appendChild(keyword);
 
 		const content = createSpan();
-		content.className = 'todo-tree-content';
+		content.className = 'marker-tree-content';
 		content.textContent = item.summary || '';
 		if (item.summary) content.title = item.rest || item.summary;
 		row.appendChild(content);
@@ -462,8 +462,8 @@ export class TodoTreeView extends ItemView {
 
 	private renderEmpty(message: string, iconName: string): void {
 		this.listEl.empty();
-		const empty = this.listEl.createDiv({ cls: 'todo-tree-empty' });
-		const icon = empty.createDiv({ cls: 'todo-tree-empty-icon' });
+		const empty = this.listEl.createDiv({ cls: 'marker-tree-empty' });
+		const icon = empty.createDiv({ cls: 'marker-tree-empty-icon' });
 		setIcon(icon, iconName);
 		empty.createSpan({ text: message });
 	}

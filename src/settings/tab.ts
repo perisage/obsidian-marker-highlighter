@@ -9,7 +9,7 @@ import {
 	normalizeStyle,
 	supportsCustomRadius,
 } from '../core/style';
-import type { HighlightStyle, TodoItem } from '../core/types';
+import type { HighlightStyle, MarkerItem } from '../core/types';
 import type MarkerHighlighterPlugin from '../main';
 import { buildColorControl, ColorPopoverManager } from './color-control';
 import { buildNumberStepper } from './number-stepper';
@@ -225,7 +225,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 
 	renderItem(
 		containerEl: HTMLElement,
-		item: TodoItem,
+		item: MarkerItem,
 		index: number,
 		locked = false
 	): void {

@@ -5,7 +5,7 @@ import {
 	STYLES_WITH_RADIUS,
 	STYLE_PRESETS,
 } from './constants';
-import type { HighlightStyle, TodoItem } from './types';
+import type { HighlightStyle, MarkerItem } from './types';
 
 export function normalizeStyle(style: unknown): HighlightStyle {
 	return typeof style === 'string' && (STYLE_PRESETS as readonly string[]).includes(style)
@@ -37,7 +37,7 @@ export function isValidHex(value: unknown): value is string {
 	return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value);
 }
 
-export function normalizeItem(raw: unknown): TodoItem {
+export function normalizeItem(raw: unknown): MarkerItem {
 	const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
 	const style = normalizeStyle(item.style);
 	return {
@@ -66,7 +66,7 @@ export function contrastText(hex: string): string {
 }
 
 export function buildInlineStyle(
-	item: Pick<TodoItem, 'color' | 'borderColor' | 'borderWidth' | 'radius' | 'style'>
+	item: Pick<MarkerItem, 'color' | 'borderColor' | 'borderWidth' | 'radius' | 'style'>
 ): string {
 	return [
 		`--cc-bg:${item.color}`,
@@ -77,6 +77,6 @@ export function buildInlineStyle(
 	].join(';');
 }
 
-export function tagClasses(item: Pick<TodoItem, 'style'>): string {
+export function tagClasses(item: Pick<MarkerItem, 'style'>): string {
 	return `cc-tag cc-style-${normalizeStyle(item.style)}`;
 }
