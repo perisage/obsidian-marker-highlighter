@@ -55,9 +55,9 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 
 Create your own markers in **Settings → Marker Highlighter → Custom markers**. Click **Add marker**, enter any keyword (for example `SHIP:`), then choose a style, corner radius, background and border. Custom markers are always editable and stay separate from the built-in presets.
 
-![Adding a custom marker in the settings panel](docs/assets/marker-config.png)
+![Marker Highlighter settings panel](docs/assets/marker-config.png)
 
-*Custom markers: add your own marker with its own keyword, style, colors and border.*
+*Settings panel — custom markers and built-in presets.*
 
 ## Installation
 

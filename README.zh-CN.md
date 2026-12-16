@@ -55,9 +55,9 @@ Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编�
 
 在 **设置 → Marker Highlighter → Custom markers** 中创建自己的标记。点击 **Add marker**，输入任意关键字（例如 `SHIP:`），再选择样式、圆角、背景色和边框。自定义标记始终可编辑，并与内置预设分开显示。
 
-![在设置面板中添加自定义标记](docs/assets/marker-config.png)
+![Marker Highlighter 设置面板](docs/assets/marker-config.png)
 
-*自定义标记：为你的标记设置关键字、样式、颜色与边框。*
+*设置面板——自定义标记与内置预设。*
 
 ## 安装
 
