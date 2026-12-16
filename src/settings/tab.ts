@@ -10,14 +10,14 @@ import {
 	supportsCustomRadius,
 } from '../core/style';
 import type { HighlightStyle, TodoItem } from '../core/types';
-import type TodoHighlighterPlugin from '../main';
+import type MarkerHighlighterPlugin from '../main';
 import { buildColorControl, ColorPopoverManager } from './color-control';
 import { buildNumberStepper } from './number-stepper';
 
 type SectionKey = 'custom' | 'presets';
 
-export class TodoHighlighterSettingTab extends PluginSettingTab {
-	plugin: TodoHighlighterPlugin;
+export class MarkerHighlighterSettingTab extends PluginSettingTab {
+	plugin: MarkerHighlighterPlugin;
 	private colorPopover = new ColorPopoverManager();
 	// Presets are read-only until the user explicitly unlocks editing.
 	private presetsUnlocked = false;
@@ -27,7 +27,7 @@ export class TodoHighlighterSettingTab extends PluginSettingTab {
 		presets: false,
 	};
 
-	constructor(app: App, plugin: TodoHighlighterPlugin) {
+	constructor(app: App, plugin: MarkerHighlighterPlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
 	}

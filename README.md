@@ -1,6 +1,6 @@
-# Todo Highlighter
+# Marker Highlighter
 
-An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:`, `Q&A:`, `NOTE:`, `REVIEW:`, `DEPRECATED:`, `PROGRESS:`, `PERISAGE:`, `WARN:`, `TEST:` (and any custom keywords you add) with colored backgrounds, borders and style presets — **without changing the text of your notes**. All highlighting is purely a rendering decoration.
+An Obsidian plugin that highlights marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:`, `Q&A:`, `NOTE:`, `REVIEW:`, `DEPRECATED:`, `PROGRESS:`, `PERISAGE:`, `WARN:`, `TEST:` (and any custom markers you add) with colored backgrounds, borders and style presets — **without changing the text of your notes**. All highlighting is purely a rendering decoration.
 
 ## Features
 
@@ -48,9 +48,9 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:`, `WIP:`, `
 1. Download `manifest.json`, `main.js` and `styles.css` from the latest GitHub release.
 2. Place them in your vault:
    ```
-   <your-vault>/.obsidian/plugins/todo-highlighter/
+   <your-vault>/.obsidian/plugins/marker-highlighter/
    ```
-3. In Obsidian open **Settings → Community plugins**, reload plugins if needed, and enable **Todo Highlighter**.
+3. In Obsidian open **Settings → Community plugins**, reload plugins if needed, and enable **Marker Highlighter**.
 4. Open the plugin settings to manage highlighters.
 
 > The stylesheet filename must be `styles.css` (plural) — Obsidian only loads that exact name.
@@ -78,7 +78,7 @@ This plugin follows the [Obsidian sample plugin](https://github.com/obsidianmd/o
   pnpm test            # Vitest unit tests for the core logic
   ```
 
-- **Local testing:** after `pnpm run build`, copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/todo-highlighter/`, then fully reload Obsidian (or toggle the plugin off/on).
+- **Local testing:** after `pnpm run build`, copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/marker-highlighter/`, then fully reload Obsidian (or toggle the plugin off/on).
 - **Releases:** push a tag matching `manifest.json`'s `version` (no leading `v`); the GitHub Actions workflow builds the plugin and creates a draft release with `main.js`, `manifest.json` and `styles.css`. `version-bump.mjs` keeps `versions.json` in sync during `pnpm version`.
 
 ### Project structure

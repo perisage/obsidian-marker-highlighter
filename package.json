@@ -1,7 +1,7 @@
 {
-	"name": "obsidian-todo-highlighter",
+	"name": "obsidian-marker-highlighter",
 	"version": "1.14.0",
-	"description": "Highlight TODO:, FIXME:, WIP:, BUG:, Q&A:, NOTE:, REVIEW:, DEPRECATED:, PROGRESS:, PERISAGE:, WARN:, TEST: and custom keywords with semantic colors, borders and style presets, plus a Todo Tree sidebar view.",
+	"description": "Highlight TODO:, FIXME:, WIP:, BUG:, NOTE:, REVIEW: and custom markers with semantic colors, borders and style presets, plus a Todo Tree sidebar grouped by heading or draggable marker type.",
 	"main": "main.js",
 	"type": "module",
 	"packageManager": "pnpm@12.29.0",

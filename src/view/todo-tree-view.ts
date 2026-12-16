@@ -5,14 +5,14 @@ import { groupTodosByType, moveTypeKey } from '../core/grouping';
 import { buildInlineStyle, tagClasses } from '../core/style';
 import type {
 	CompiledMatcher,
-	TodoHighlighterSettings,
+	MarkerHighlighterSettings,
 	TodoTreeItem,
 	TodoTreeScan,
 } from '../core/types';
-import type TodoHighlighterPlugin from '../main';
+import type MarkerHighlighterPlugin from '../main';
 
 export class TodoTreeView extends ItemView {
-	plugin: TodoHighlighterPlugin;
+	plugin: MarkerHighlighterPlugin;
 	private expandedHeadings = new Set<string>();
 	// Types in "Group by todo type" are expanded by default; this set only
 	// tracks the ones the user explicitly collapsed.
@@ -30,7 +30,7 @@ export class TodoTreeView extends ItemView {
 	countEl!: HTMLElement;
 	listEl!: HTMLDivElement;
 
-	constructor(leaf: WorkspaceLeaf, plugin: TodoHighlighterPlugin) {
+	constructor(leaf: WorkspaceLeaf, plugin: MarkerHighlighterPlugin) {
 		super(leaf);
 		this.plugin = plugin;
 	}
@@ -146,7 +146,7 @@ export class TodoTreeView extends ItemView {
 	}
 
 	private getGroupMode(): 'heading' | 'type' {
-		const settings: TodoHighlighterSettings | undefined = this.plugin.settings;
+		const settings: MarkerHighlighterSettings | undefined = this.plugin.settings;
 		return settings && settings.treeMode === 'type' ? 'type' : 'heading';
 	}
 

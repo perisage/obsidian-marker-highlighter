@@ -27,7 +27,7 @@ export interface CompiledMatcher {
 	entries: MatcherEntry[];
 }
 
-export interface TodoHighlighterSettings {
+export interface MarkerHighlighterSettings {
 	items: TodoItem[];
 	treeDismissed: boolean;
 	treeMode: TodoTreeMode;

@@ -14,13 +14,13 @@ import {
 import { normalizeItem } from './core/style';
 import type {
 	HighlightRuntime,
-	TodoHighlighterSettings,
+	MarkerHighlighterSettings,
 	TodoItem,
 } from './core/types';
 import { buildEditorExtension, refreshEffect } from './editor/codemirror';
 import { decorateReadingView } from './editor/reading-view';
 import { TodoTreeView } from './view/todo-tree-view';
-import { TodoHighlighterSettingTab } from './settings/tab';
+import { MarkerHighlighterSettingTab } from './settings/tab';
 
 interface SavedData {
 	items?: unknown;
@@ -30,8 +30,8 @@ interface SavedData {
 	presetSeedVersion?: unknown;
 }
 
-export default class TodoHighlighterPlugin extends Plugin {
-	settings!: TodoHighlighterSettings;
+export default class MarkerHighlighterPlugin extends Plugin {
+	settings!: MarkerHighlighterSettings;
 	runtime: HighlightRuntime = { compiled: buildMatcher(null) };
 	private lastMarkdownView: MarkdownView | null = null;
 	private _treeReady = false;
@@ -70,7 +70,7 @@ export default class TodoHighlighterPlugin extends Plugin {
 			},
 		});
 
-		this.addSettingTab(new TodoHighlighterSettingTab(this.app, this));
+		this.addSettingTab(new MarkerHighlighterSettingTab(this.app, this));
 
 		// Auto-open the Todo Tree when the plugin loads and the tab is missing
 		// (first install, plugin reload/update, re-enable) unless the user
@@ -242,7 +242,7 @@ export default class TodoHighlighterPlugin extends Plugin {
 			editor.scrollIntoView({ from: pos, to: pos }, true);
 			editor.focus();
 		} catch (error) {
-			console.error('Todo Highlighter: failed to reveal todo', error);
+			console.error('Marker Highlighter: failed to reveal todo', error);
 		}
 	}
 
