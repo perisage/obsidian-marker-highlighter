@@ -60,13 +60,12 @@ export class ColorPopoverManager {
 		});
 
 		const isInsidePopover = (event: Event): boolean => {
-			const target = event.target;
+			// Do not use `target instanceof Node`: Obsidian can render settings in
+			// another window/realm, where the global Node constructor belongs to a
+			// different realm and the check fails. `contains` works across realms.
+			const target = event.target as Node | null;
 			if (!target) return true;
-			return (
-				(target instanceof Node && (pop.contains(target) || anchor.contains(target))) ||
-				pop === target ||
-				anchor === target
-			);
+			return pop.contains(target) || anchor.contains(target);
 		};
 		const onOutsideInteraction = (event: Event) => {
 			if (isInsidePopover(event)) return;

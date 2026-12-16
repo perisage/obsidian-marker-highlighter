@@ -137,6 +137,13 @@ export function defaultItems(): TodoItem[] {
 	return DEFAULT_PRESET_SEEDS.map((seed) => normalizeItem({ ...seed, preset: true }));
 }
 
+// Restore every built-in preset to its default look while keeping all custom
+// highlighters (in their existing order) untouched.
+export function resetBuiltinPresets(items: TodoItem[]): TodoItem[] {
+	const customItems = items.filter((item) => item.preset !== true);
+	return [...defaultItems(), ...customItems];
+}
+
 interface LegacyPresetStyle {
 	color: string;
 	borderColor: string;

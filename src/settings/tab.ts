@@ -1,7 +1,7 @@
 import { App, PluginSettingTab, setIcon } from 'obsidian';
 import { MAX_RADIUS, MIN_RADIUS } from '../core/constants';
 import { keywordNeedsSymbolWarning, normalizeKeyword } from '../core/keyword';
-import { defaultItems } from '../core/presets';
+import { resetBuiltinPresets } from '../core/presets';
 import {
 	clampBorderWidth,
 	clampRadius,
@@ -179,14 +179,15 @@ export class TodoHighlighterSettingTab extends PluginSettingTab {
 		setIcon(resetIcon, 'rotate-ccw');
 		resetBtn.createSpan({ text: 'Reset to defaults' });
 		resetBtn.addEventListener('click', () => {
-			this.plugin.settings.items = defaultItems();
+			this.closeColorPopover();
+			this.plugin.settings.items = resetBuiltinPresets(this.plugin.settings.items);
 			this.presetsUnlocked = false;
 			this.plugin.scheduleRefresh();
 			this.display();
 		});
 
 		const unlockBtn = presets.actions.createEl('button', {
-			cls: `cc-section-btn${this.presetsUnlocked ? ' is-active' : ''}`,
+			cls: `cc-section-btn is-cta${this.presetsUnlocked ? ' is-active' : ''}`,
 			attr: {
 				type: 'button',
 				'aria-pressed': String(this.presetsUnlocked),

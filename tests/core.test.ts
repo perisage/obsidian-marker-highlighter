@@ -18,6 +18,7 @@ import {
 	BUILTIN_PRESET_KEY_SET,
 	defaultItems,
 	mergeBuiltinPresets,
+	resetBuiltinPresets,
 } from '../src/core/presets';
 import {
 	buildInlineStyle,
@@ -251,6 +252,34 @@ describe('preset migration', () => {
 		);
 		expect(changed).toBe(false);
 		expect(items).toHaveLength(12);
+	});
+
+	it('resets presets to defaults while preserving custom highlighters', () => {
+		const firstCustom = customItem({ keyword: 'FIRST:', color: '#111111' });
+		const secondCustom = customItem({
+			keyword: 'SECOND:',
+			color: '#222222',
+			enabled: false,
+			ignoreKeywordWarning: true,
+		});
+		const editedPreset = normalizeItem({
+			keyword: 'TODO:',
+			color: '#000000',
+			borderColor: '#000000',
+			borderWidth: 4,
+			style: 'square',
+			enabled: false,
+			preset: true,
+		});
+		const deletedPresets = defaultItems().filter((item) => item.keyword !== 'WIP:');
+		const reset = resetBuiltinPresets([editedPreset, firstCustom, ...deletedPresets, secondCustom]);
+		const presets = reset.filter((item) => item.preset === true);
+		const customs = reset.filter((item) => item.preset !== true);
+
+		expect(presets).toEqual(defaultItems());
+		expect(customs).toEqual([firstCustom, secondCustom]);
+		expect(customs[1]).toBe(secondCustom);
+		expect(reset).toHaveLength(14);
 	});
 });
 

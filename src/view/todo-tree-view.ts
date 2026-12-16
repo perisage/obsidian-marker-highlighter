@@ -400,7 +400,8 @@ export class TodoTreeView extends ItemView {
 		});
 
 		row.addEventListener('dragleave', (event) => {
-			if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
+			const related = event.relatedTarget as Node | null;
+			if (related && row.contains(related)) return;
 			row.removeClass('is-drop-before');
 			row.removeClass('is-drop-after');
 		});
