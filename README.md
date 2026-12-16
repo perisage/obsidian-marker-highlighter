@@ -61,12 +61,15 @@ Create your own markers in **Settings → Marker Highlighter → Custom markers*
 
 ## Installation
 
-Marker Highlighter is not yet listed in Obsidian's Community plugins directory. Install it manually from the latest GitHub release:
+### From Community Plugins
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/perisage/obsidian-marker-highlighter/releases/latest).
-2. Create the folder `<your-vault>/.obsidian/plugins/marker-highlighter/` if it does not exist, and place the three files inside.
-3. In Obsidian, open **Settings → Community plugins**, click **Reload plugins** if needed, and enable **Marker Highlighter**.
-4. Open the plugin settings to manage markers.
+Open **Settings → Community plugins → Browse**, search for **Marker Highlighter**, and select **Install** and **Enable**.
+
+### Manual installation
+
+1. Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub Release.
+2. Copy them into the `.obsidian/plugins/marker-highlighter/` folder inside your vault.
+3. Reload Obsidian and enable **Marker Highlighter** in **Settings → Community plugins**.
 
 ## Usage
 

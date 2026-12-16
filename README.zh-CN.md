@@ -61,12 +61,15 @@ Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编�
 
 ## 安装
 
-Marker Highlighter 尚未上架 Obsidian 社区插件目录，目前请通过最新 GitHub Release 手动安装：
+### 从插件市场安装
 
-1. 从 [最新 Release](https://github.com/perisage/obsidian-marker-highlighter/releases/latest) 下载 `main.js`、`manifest.json` 和 `styles.css`。
-2. 若不存在，创建文件夹 `<your-vault>/.obsidian/plugins/marker-highlighter/`，并将这三个文件放入其中。
-3. 在 Obsidian 中打开 **设置 → 第三方插件**，必要时点击 **重新加载插件**，然后启用 **Marker Highlighter**。
-4. 打开插件设置即可管理标记。
+打开 **设置 → 第三方插件 → 浏览**，搜索 **Marker Highlighter**，依次点击 **安装** 和 **启用**。
+
+### 手动安装
+
+1. 从最新 GitHub Release 下载 `main.js`、`manifest.json` 和 `styles.css`。
+2. 将它们复制到 vault 中的 `.obsidian/plugins/marker-highlighter/` 文件夹。
+3. 重新加载 Obsidian，并在 **设置 → 第三方插件** 中启用 **Marker Highlighter**。
 
 ## 使用说明
 
