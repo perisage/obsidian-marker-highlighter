@@ -1,6 +1,6 @@
 # Marker Highlighter
 
-An Obsidian plugin that highlights marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:`, `Q&A:`, `NOTE:`, `REVIEW:`, `DEPRECATED:`, `PROGRESS:`, `PERISAGE:`, `WARN:`, `TEST:` (and any custom markers you add) with colored backgrounds, borders and style presets — **without changing the text of your notes**. All highlighting is purely a rendering decoration.
+An Obsidian plugin that highlights marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:`, `Q&A:`, `NOTE:`, `REVIEW:`, `DEPRECATED:`, `PROGRESS:`, `WARN:`, `TEST:` (and any custom markers you add) with colored backgrounds, borders and style presets — **without changing the text of your notes**. All highlighting is purely a rendering decoration.
 
 ## Features
 
@@ -15,7 +15,7 @@ An Obsidian plugin that highlights marker keywords such as `TODO:`, `FIXME:`, `W
   - **Enable / disable switch** and **delete** per marker.
 - **Settings panel** split into two clearly separated, **collapsible** sections (click a section header or its chevron to collapse or expand it):
   - **Custom markers** (top) — your own markers, always editable. The **Add marker** button is in this section's header; clicking it expands the section if needed, adds a new card directly below the header, scrolls the card into view and focuses its keyword field so the new marker is immediately visible for editing. If a keyword ends with a letter/number instead of a colon or other symbol, the card shows a warning that it will match that bare text in prose; the warning disappears as soon as a trailing `:` (or any other symbol, e.g. `!`) is added. Click **Add colon** to append `:`, or **Ignore** to keep the keyword as-is intentionally (the acknowledgement is saved per marker and reset if the keyword is edited again). Presets and custom entries never mix, even if a custom keyword reuses a preset name.
-  - **Built-in presets** (below) — the twelve built-in markers. They are **locked by default**: each preset's enable/disable switch always works, but keyword, style, colors, border, radius and delete are disabled until you click **Edit presets** in the section header. Click **Done** (or close/reopen the settings) to lock them again. All presets are enabled by default. **Reset to defaults** in the header restores all twelve presets.
+  - **Built-in presets** (below) — the eleven built-in markers. They are **locked by default**: each preset's enable/disable switch always works, but keyword, style, colors, border, radius and delete are disabled until you click **Edit presets** in the section header. Click **Done** (or close/reopen the settings) to lock them again. All presets are enabled by default. **Reset to defaults** in the header restores all eleven presets.
 - **Marker Tree sidebar view** — a right-sidebar tab with the highlighter icon that lists every marker in the current note for all enabled built-in and custom markers:
   - **Two grouping modes**, switched from the toolbar (outline/tree icon = group by heading; highlighter icon = group by marker type):
     - **By heading** (default) — markers are grouped by their nearest Markdown heading and each heading starts collapsed; click a heading to expand or collapse its markers.
@@ -37,11 +37,10 @@ An Obsidian plugin that highlights marker keywords such as `TODO:`, `FIXME:`, `W
   | `REVIEW:` | Needs further review | `#ffe58a` amber | `#c79a1f` 1.5px | Rounded (8px) |
   | `DEPRECATED:` | Archived / superseded (light text) | `#6b6b6b` grey | `#4a4a4a` 1px | Square |
   | `PROGRESS:` | Ongoing progress | `#9be7d8` teal | `#1f9d87` 1px | Pill |
-  | `PERISAGE:` | Owned by PERISAGE | `#b7f0c2` green | `#2e9e5b` 1.5px | Rounded (6px) |
   | `WARN:` | Warning / caution | `#ffd0a6` orange | `#d97706` 1.5px | Realistic |
   | `TEST:` | Test-related content / test cases | `#e0f78f` lime | `#8ba31e` 1px | Pill |
 
-  Existing installations receive the newly added presets once (only keywords not already configured are appended, so custom markers and user edits are preserved). Untouched `FIXME:` / `WIP:` items from older versions are upgraded to the refined styles, while customised items are left alone. `Reset to defaults` restores all twelve presets.
+  Existing installations receive the newly added presets once (only keywords not already configured are appended, so custom markers and user edits are preserved). Untouched `FIXME:` / `WIP:` items from older versions are upgraded to the refined styles, while customised items are left alone. The retired `PERISAGE:` preset is removed from existing installations during this migration (a custom marker with the same keyword is kept). `Reset to defaults` restores all eleven presets.
 
 ## Installation
 

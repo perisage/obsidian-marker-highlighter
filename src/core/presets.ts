@@ -24,7 +24,6 @@ interface PresetSeed {
 //   REVIEW    amber · rounded     — needs further review
 //   DEPRECATED grey · square      — archived / superseded (light text)
 //   PROGRESS  teal · pill         — ongoing progress
-//   PERISAGE  green · rounded     — owned by PERISAGE
 //   WARN      orange · realistic  — warning / caution
 //   TEST      lime · pill         — test-related content / cases
 const DEFAULT_PRESET_SEEDS: PresetSeed[] = [
@@ -106,15 +105,6 @@ const DEFAULT_PRESET_SEEDS: PresetSeed[] = [
 		enabled: true,
 	},
 	{
-		keyword: 'PERISAGE:',
-		color: '#b7f0c2',
-		borderColor: '#2e9e5b',
-		borderWidth: 1.5,
-		style: 'rounded',
-		radius: 6,
-		enabled: true,
-	},
-	{
 		keyword: 'WARN:',
 		color: '#ffd0a6',
 		borderColor: '#d97706',
@@ -176,10 +166,15 @@ export const BUILTIN_PRESET_KEY_SET = new Set(
 	defaultItems().map((item) => normalizeKeyword(item.keyword).toLowerCase())
 );
 
-// One-time migration for existing installs: append any built-in preset whose
-// keyword is not already configured (matched case-insensitively), keeping all
-// user customisations and custom items untouched. Built-in items that still
-// have their untouched legacy styling are upgraded to the refined preset look.
+// Retired built-in presets that are removed from existing installations during
+// preset migration so they do not linger after the seed list is updated.
+export const REMOVED_PRESET_KEYWORDS = new Set(['perisage:']);
+
+// One-time migration for existing installs: remove retired presets, then append
+// any built-in preset whose keyword is not already configured (matched
+// case-insensitively), keeping all user customisations and custom items
+// untouched. Built-in items that still have their untouched legacy styling are
+// upgraded to the refined preset look.
 export function mergeBuiltinPresets(items: MarkerItem[]): {
 	items: MarkerItem[];
 	changed: boolean;
@@ -195,7 +190,16 @@ export function mergeBuiltinPresets(items: MarkerItem[]): {
 		normalizeStyle(item.style) === legacy.style;
 
 	let changed = false;
-	const merged = items.map((item) => {
+	const kept: MarkerItem[] = [];
+	for (const item of items) {
+		const key = normalizeKeyword(item.keyword).toLowerCase();
+		if (item.preset === true && REMOVED_PRESET_KEYWORDS.has(key)) {
+			changed = true;
+			continue;
+		}
+		kept.push(item);
+	}
+	const merged = kept.map((item) => {
 		const key = normalizeKeyword(item.keyword).toLowerCase();
 		const preset = presetByKey.get(key);
 		const legacyEntry = Object.entries(LEGACY_PRESET_STYLES).find(

@@ -62,7 +62,6 @@ describe('built-in preset matcher', () => {
 			'REVIEW:',
 			'DEPRECATED:',
 			'PROGRESS:',
-			'PERISAGE:',
 			'WARN:',
 			'TEST:',
 		]) {
@@ -77,14 +76,16 @@ describe('built-in preset matcher', () => {
 		expect(matches(matcher, 'TODO_LIST: x')).toEqual([]);
 		expect(matches(matcher, 'mytodo: x')).toEqual([]);
 		expect(matches(matcher, 'TODO：x')).toEqual([]);
+		expect(matches(matcher, 'PERISAGE: x')).toEqual([]);
 	});
 
-	it('has 12 presets with preset flag and unique case-insensitive keywords', () => {
+	it('has 11 presets with preset flag and unique case-insensitive keywords', () => {
 		const items = defaultItems();
-		expect(items).toHaveLength(12);
+		expect(items).toHaveLength(11);
 		expect(items.every((item) => item.preset && item.enabled)).toBe(true);
-		expect(new Set(items.map((item) => item.keyword.toLowerCase())).size).toBe(12);
+		expect(new Set(items.map((item) => item.keyword.toLowerCase())).size).toBe(11);
 		expect(BUILTIN_PRESET_KEY_SET.has('todo:')).toBe(true);
+		expect(BUILTIN_PRESET_KEY_SET.has('perisage:')).toBe(false);
 	});
 });
 
@@ -204,7 +205,19 @@ describe('preset migration', () => {
 		expect(changed).toBe(true);
 		expect(items.find((item) => item.keyword === 'CUSTOM:')).toBe(existing[0]);
 		expect(items.find((item) => item.keyword === 'BUG:')?.enabled).toBe(false);
-		expect(items).toHaveLength(13);
+		expect(items).toHaveLength(12);
+	});
+
+	it('removes the retired PERISAGE preset while keeping custom markers', () => {
+		const retired = normalizeItem({ keyword: 'PERISAGE:', preset: true });
+		const custom = customItem({ keyword: 'MINE:', color: '#123456' });
+		const { items, changed } = mergeBuiltinPresets([retired, custom]);
+		expect(changed).toBe(true);
+		expect(items.some((item) => item.keyword.toLowerCase() === 'perisage:')).toBe(
+			false
+		);
+		expect(items.find((item) => item.keyword === 'MINE:')).toBe(custom);
+		expect(items.filter((item) => item.preset === true)).toHaveLength(11);
 	});
 
 	it('upgrades untouched legacy FIXME/WIP styling but keeps user edits', () => {
@@ -251,7 +264,7 @@ describe('preset migration', () => {
 			defaultItems().map((item) => ({ ...item, keyword: item.keyword.toLowerCase() }))
 		);
 		expect(changed).toBe(false);
-		expect(items).toHaveLength(12);
+		expect(items).toHaveLength(11);
 	});
 
 	it('resets presets to defaults while preserving custom markers', () => {
@@ -279,7 +292,7 @@ describe('preset migration', () => {
 		expect(presets).toEqual(defaultItems());
 		expect(customs).toEqual([firstCustom, secondCustom]);
 		expect(customs[1]).toBe(secondCustom);
-		expect(reset).toHaveLength(14);
+		expect(reset).toHaveLength(13);
 	});
 });
 

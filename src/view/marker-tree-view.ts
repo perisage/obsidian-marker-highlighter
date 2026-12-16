@@ -40,7 +40,7 @@ export class MarkerTreeView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Marker tree';
+		return 'Marker Tree';
 	}
 
 	getIcon(): string {
@@ -55,7 +55,7 @@ export class MarkerTreeView extends ItemView {
 		const titleWrap = toolbar.createDiv({ cls: 'marker-tree-title-wrap' });
 		const titleIcon = titleWrap.createSpan({ cls: 'marker-tree-title-icon' });
 		setIcon(titleIcon, MARKER_TREE_ICON);
-		titleWrap.createSpan({ cls: 'marker-tree-title', text: 'Marker tree' });
+		titleWrap.createSpan({ cls: 'marker-tree-title', text: 'Marker Tree' });
 		this.countEl = titleWrap.createSpan({ cls: 'marker-tree-count', text: '0' });
 
 		const modeSwitch = toolbar.createDiv({ cls: 'marker-tree-mode-switch' });
