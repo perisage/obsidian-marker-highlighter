@@ -4,11 +4,11 @@
 
 为笔记中的标记关键字（例如 `TODO:`、`FIXME:`、`WIP:`、`BUG:`、`NOTE:`，以及你自行添加的任意关键字）添加彩色背景、边框和样式预设——**不会修改笔记原文**。插件还提供一个 **Marker Tree** 侧边栏，汇总当前笔记中的所有标记。
 
-| 浅色模式 | 深色模式 |
-|---|---|
-| ![浅色模式下的 Marker Highlighter](docs/screenshots/preview-light.png) | ![深色模式下的 Marker Highlighter](docs/screenshots/preview-dark.png) |
+![浅色模式下的 Marker Highlighter](docs/assets/preview-light.png)
 
-*浅色与深色模式下的标记高亮效果。*
+![深色模式下的 Marker Highlighter](docs/assets/preview-dark.png)
+
+*浅色与深色模式——编辑区标记高亮与 Marker Tree 侧边栏。*
 
 ## 功能特性
 
@@ -27,9 +27,13 @@ Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编�
 
 **按标记类型分组** — 标记按类型（内置与自定义）分组，默认按字母顺序排列，也可拖动自定义顺序。点击类型标题可折叠该组。
 
-| 按标题分组 | 按标记类型分组 |
-|---|---|
-| ![Marker Tree 按标题分组](docs/screenshots/marker-tree-by-heading.png) | ![Marker Tree 按标记类型分组](docs/screenshots/marker-tree-by-type.png) |
+**按标题分组**
+
+![Marker Tree 按标题分组](docs/assets/marker-tree-by-heading.png)
+
+**按标记类型分组**
+
+![Marker Tree 按标记类型分组](docs/assets/marker-tree-by-type.png)
 
 ## 内置预设
 
@@ -51,7 +55,7 @@ Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编�
 
 在 **设置 → Marker Highlighter → Custom markers** 中创建自己的标记。点击 **Add marker**，输入任意关键字（例如 `SHIP:`），再选择样式、圆角、背景色和边框。自定义标记始终可编辑，并与内置预设分开显示。
 
-![在设置面板中添加自定义标记](docs/screenshots/marker-config.png)
+![在设置面板中添加自定义标记](docs/assets/marker-config.png)
 
 *自定义标记：为你的标记设置关键字、样式、颜色与边框。*
 
@@ -64,8 +68,6 @@ Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编�
    ```
 3. 在 Obsidian 中打开 **设置 → 第三方插件**，必要时重新加载插件，然后启用 **Marker Highlighter**。
 4. 打开插件设置即可管理标记。
-
-`styles.css` 的文件名必须保持完全一致。
 
 ## 使用说明
 

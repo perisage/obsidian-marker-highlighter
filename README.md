@@ -4,11 +4,11 @@ English | [简体中文](README.zh-CN.md)
 
 Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` — plus any custom keywords you add — with colored backgrounds, borders and style presets, **without changing the text of your notes**. The plugin also adds a **Marker Tree** sidebar that lists every marker in the current note.
 
-| Light | Dark |
-|---|---|
-| ![Marker Highlighter in light mode](docs/screenshots/preview-light.png) | ![Marker Highlighter in dark mode](docs/screenshots/preview-dark.png) |
+![Marker Highlighter in light mode](docs/assets/preview-light.png)
 
-*Marker highlighting in light and dark mode.*
+![Marker Highlighter in dark mode](docs/assets/preview-dark.png)
+
+*Light and dark mode — marker highlighting in the editor and the Marker Tree sidebar.*
 
 ## Features
 
@@ -27,9 +27,13 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 
 **Group by marker type** — markers are grouped by type (built-in and custom), ordered alphabetically or in your own drag-and-drop order. Click a type header to collapse it.
 
-| Group by heading | Group by marker type |
-|---|---|
-| ![Marker Tree grouped by heading](docs/screenshots/marker-tree-by-heading.png) | ![Marker Tree grouped by marker type](docs/screenshots/marker-tree-by-type.png) |
+**Group by heading**
+
+![Marker Tree grouped by heading](docs/assets/marker-tree-by-heading.png)
+
+**Group by marker type**
+
+![Marker Tree grouped by marker type](docs/assets/marker-tree-by-type.png)
 
 ## Built-in presets
 
@@ -51,7 +55,7 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 
 Create your own markers in **Settings → Marker Highlighter → Custom markers**. Click **Add marker**, enter any keyword (for example `SHIP:`), then choose a style, corner radius, background and border. Custom markers are always editable and stay separate from the built-in presets.
 
-![Adding a custom marker in the settings panel](docs/screenshots/marker-config.png)
+![Adding a custom marker in the settings panel](docs/assets/marker-config.png)
 
 *Custom markers: add your own marker with its own keyword, style, colors and border.*
 
