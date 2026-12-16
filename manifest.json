@@ -1,9 +1,9 @@
 {
-    "id": "todo-highlighter",
-    "name": "Todo Highlighter",
-    "version": "1.13.2",
-    "minAppVersion": "1.5.0",
-    "description": "Highlight TODO:, FIXME:, WIP:, BUG:, Q&A:, NOTE:, REVIEW:, DEPRECATED:, PROGRESS:, PERISAGE:, WARN:, TEST: and custom keywords with semantic colors, borders and style presets, plus a Todo Tree sidebar view groupable by heading or by draggable todo type.",
-    "author": "PeriSage",
-    "isDesktopOnly": false
+	"id": "todo-highlighter",
+	"name": "Todo Highlighter",
+	"version": "1.14.0",
+	"minAppVersion": "1.7.2",
+	"description": "Highlight TODO:, FIXME:, WIP:, BUG:, Q&A:, NOTE:, REVIEW:, DEPRECATED:, PROGRESS:, PERISAGE:, WARN:, TEST: and custom keywords with semantic colors, borders and style presets, plus a Todo Tree sidebar view groupable by heading or by draggable todo type.",
+	"author": "PeriSage",
+	"isDesktopOnly": false
 }

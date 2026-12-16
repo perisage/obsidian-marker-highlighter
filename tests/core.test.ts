@@ -1,0 +1,325 @@
+import { describe, expect, it } from 'vitest';
+import {
+	collectTodosFromText,
+	stripInlineMarkdown,
+	summarizeTodoRest,
+} from '../src/core/collect';
+import {
+	compareTodoTypeEntries,
+	groupTodosByType,
+	moveTypeKey,
+} from '../src/core/grouping';
+import {
+	buildMatcher,
+	keywordNeedsSymbolWarning,
+	normalizeKeyword,
+} from '../src/core/keyword';
+import {
+	BUILTIN_PRESET_KEY_SET,
+	defaultItems,
+	mergeBuiltinPresets,
+} from '../src/core/presets';
+import {
+	buildInlineStyle,
+	clampBorderWidth,
+	clampRadius,
+	contrastText,
+	normalizeItem,
+	normalizeStyle,
+} from '../src/core/style';
+import type { TodoItem } from '../src/core/types';
+
+function matches(compiled: ReturnType<typeof buildMatcher>, text: string): string[] {
+	const regexp = compiled.regexp;
+	if (!regexp) return [];
+	const re = new RegExp(regexp.source, regexp.flags);
+	return Array.from(text.matchAll(re), (m) => m[0]);
+}
+
+function customItem(overrides: Partial<TodoItem>): TodoItem {
+	return {
+		...normalizeItem({}),
+		preset: false,
+		...overrides,
+	};
+}
+
+describe('built-in preset matcher', () => {
+	const matcher = buildMatcher({ items: defaultItems() });
+
+	it('matches presets literally as configured (colon included)', () => {
+		expect(matches(matcher, 'TODO: fix')).toEqual(['TODO:']);
+		expect(matches(matcher, 'todo: fix')).toEqual(['todo:']);
+		expect(matches(matcher, 'Todo: fix')).toEqual(['Todo:']);
+		expect(matches(matcher, '这里TODO: 修复')).toEqual(['TODO:']);
+		expect(matches(matcher, 'Q&A: question')).toEqual(['Q&A:']);
+		for (const keyword of [
+			'FIXME:',
+			'WIP:',
+			'BUG:',
+			'NOTE:',
+			'REVIEW:',
+			'DEPRECATED:',
+			'PROGRESS:',
+			'PERISAGE:',
+			'WARN:',
+			'TEST:',
+		]) {
+			expect(matches(matcher, `${keyword} item`)).toEqual([keyword]);
+		}
+	});
+
+	it('does not match bare words, substrings, or full-width colon unless configured', () => {
+		expect(matches(matcher, 'todo x').length).toBe(0);
+		expect(matches(matcher, 'TODO')).toEqual([]);
+		expect(matches(matcher, 'MYTODO: x')).toEqual([]);
+		expect(matches(matcher, 'TODO_LIST: x')).toEqual([]);
+		expect(matches(matcher, 'mytodo: x')).toEqual([]);
+		expect(matches(matcher, 'TODO：x')).toEqual([]);
+	});
+
+	it('has 12 presets with preset flag and unique case-insensitive keywords', () => {
+		const items = defaultItems();
+		expect(items).toHaveLength(12);
+		expect(items.every((item) => item.preset && item.enabled)).toBe(true);
+		expect(new Set(items.map((item) => item.keyword.toLowerCase())).size).toBe(12);
+		expect(BUILTIN_PRESET_KEY_SET.has('todo:')).toBe(true);
+	});
+});
+
+describe('custom keyword matcher', () => {
+	it('matches bare custom keyword without requiring a colon', () => {
+		const matcher = buildMatcher({
+			items: [customItem({ keyword: 'TODO' })],
+		});
+		expect(matches(matcher, 'TODO fix')).toEqual(['TODO']);
+		expect(matches(matcher, 'todo fix')).toEqual(['todo']);
+		expect(matches(matcher, '这里TODO fix')).toEqual(['TODO']);
+		expect(matches(matcher, 'TODO_LIST')).toEqual([]);
+		expect(matches(matcher, 'MYTODO fix')).toEqual([]);
+		expect(matches(matcher, 'TODO: fix')).toEqual(['TODO']);
+	});
+
+	it('prefers longer keywords when both TODO: and TODO are configured', () => {
+		const matcher = buildMatcher({
+			items: [...defaultItems(), customItem({ keyword: 'TODO' })],
+		});
+		expect(matches(matcher, 'TODO: fix')).toEqual(['TODO:']);
+		expect(matches(matcher, 'TODO fix')).toEqual(['TODO']);
+	});
+
+	it('applies word-boundary guards only when the keyword edge is a word char', () => {
+		const matcher = buildMatcher({
+			items: [
+				customItem({ keyword: 'NOTE!' }),
+				customItem({ keyword: '@PERI' }),
+			],
+		});
+		expect(matches(matcher, 'xx NOTE!yy')).toEqual(['NOTE!']);
+		expect(matches(matcher, 'NOTE!x')).toEqual(['NOTE!']);
+		expect(matches(matcher, 'xxNOTE!')).toEqual([]);
+		expect(matches(matcher, 'foo @PERI bar')).toEqual(['@PERI']);
+		expect(matches(matcher, 'foo@PERIbar')).toEqual([]);
+	});
+});
+
+describe('keyword validation and styles', () => {
+	it('normalizes keyword by trimming only', () => {
+		expect(normalizeKeyword('  TODO:  ')).toBe('TODO:');
+		expect(normalizeKeyword(undefined)).toBe('');
+	});
+
+	it('warns only when keyword ends with a letter, number or underscore', () => {
+		for (const [keyword, expected] of [
+			['todo', true],
+			['Todo', true],
+			['待办', true],
+			['foo_bar', true],
+			['C++', false],
+			['TODO:', false],
+			['TODO：', false],
+			['NOTE!', false],
+			['TODO#', false],
+			['', false],
+			['  ', false],
+		] as const) {
+			expect(keywordNeedsSymbolWarning(keyword)).toBe(expected);
+		}
+	});
+
+	it('normalizes items with defaults and preserves flags', () => {
+		const parsed = normalizeItem({
+			keyword: 'todo',
+			color: '#ffffff',
+			borderColor: '#000000',
+			borderWidth: 99,
+			style: 'weird',
+			enabled: false,
+			preset: false,
+			ignoreKeywordWarning: true,
+		});
+		expect(parsed.style).toBe('realistic');
+		expect(parsed.borderWidth).toBe(8);
+		expect(parsed.enabled).toBe(false);
+		expect(parsed.preset).toBe(false);
+		expect(parsed.ignoreKeywordWarning).toBe(true);
+		expect(normalizeItem({ keyword: 'todo' }).ignoreKeywordWarning).toBe(false);
+		expect(normalizeItem(undefined).color).toBe('#b1ffff');
+		expect(normalizeStyle('pill')).toBe('pill');
+		expect(clampBorderWidth(-1)).toBe(0);
+		expect(clampBorderWidth('abc')).toBe(0);
+		expect(clampRadius(5000, 8)).toBe(999);
+		expect(clampRadius('abc', 8)).toBe(8);
+	});
+
+	it('computes contrast text and inline style', () => {
+		expect(contrastText('#b1ffff')).toBe('#141414');
+		expect(contrastText('#6b6b6b')).toBe('#f7f7f7');
+		expect(contrastText('not-a-color')).toBe('#141414');
+		const style = buildInlineStyle(
+			normalizeItem({
+				keyword: 'TEST:',
+				color: '#e0f78f',
+				borderColor: '#8ba31e',
+				borderWidth: 1,
+				style: 'pill',
+				radius: 12,
+			})
+		);
+		expect(style).toContain('--cc-bg:#e0f78f');
+		expect(style).toContain('--cc-fg:#141414');
+		expect(style).toContain('--cc-border-width:1px');
+		expect(style).toContain('--cc-radius:12px');
+	});
+});
+
+describe('preset migration', () => {
+	it('seeds missing presets without touching custom items or deletions', () => {
+		const existing: TodoItem[] = [
+			customItem({ keyword: 'CUSTOM:', color: '#ffffff' }),
+			normalizeItem({ keyword: 'BUG:', color: '#ffb3b3', borderColor: '#c53030', borderWidth: 1.5, style: 'square', enabled: false, preset: true }),
+		];
+		const { items, changed } = mergeBuiltinPresets(existing);
+		expect(changed).toBe(true);
+		expect(items.find((item) => item.keyword === 'CUSTOM:')).toBe(existing[0]);
+		expect(items.find((item) => item.keyword === 'BUG:')?.enabled).toBe(false);
+		expect(items).toHaveLength(13);
+	});
+
+	it('upgrades untouched legacy FIXME/WIP styling but keeps user edits', () => {
+		const legacyFixme = normalizeItem({
+			keyword: 'FIXME:',
+			color: '#fdbfff',
+			borderColor: '#b070b4',
+			borderWidth: 0,
+			style: 'realistic',
+			enabled: false,
+			preset: true,
+		});
+		const legacyWip = normalizeItem({
+			keyword: 'WIP:',
+			color: '#f24b4b',
+			borderColor: '#9e2d2d',
+			borderWidth: 0,
+			style: 'realistic',
+			enabled: true,
+			preset: true,
+		});
+		const customWip = normalizeItem({
+			keyword: 'WIP:',
+			color: '#123456',
+			borderColor: '#abcdef',
+			borderWidth: 0,
+			style: 'realistic',
+			enabled: true,
+			preset: true,
+		});
+		const { items } = mergeBuiltinPresets([legacyFixme, legacyWip]);
+		const fixme = items.find((item) => item.keyword === 'FIXME:');
+		expect(fixme?.borderWidth).toBe(1);
+		expect(fixme?.enabled).toBe(false);
+		expect(items.find((item) => item.keyword === 'WIP:')?.style).toBe('pill');
+		const edited = mergeBuiltinPresets([customWip]).items.find(
+			(item) => item.keyword === 'WIP:'
+		);
+		expect(edited?.color).toBe('#123456');
+	});
+
+	it('does not duplicate case variants', () => {
+		const { items, changed } = mergeBuiltinPresets(
+			defaultItems().map((item) => ({ ...item, keyword: item.keyword.toLowerCase() }))
+		);
+		expect(changed).toBe(false);
+		expect(items).toHaveLength(12);
+	});
+});
+
+describe('Todo Tree collection and grouping', () => {
+	it('strips inline markdown for summaries', () => {
+		expect(stripInlineMarkdown('**bold** [link](url) `code`')).toBe('bold link code');
+		expect(summarizeTodoRest('  fix [[Note|the   bug]] #tag  ')).toBe(
+			'fix the bug #tag'
+		);
+	});
+
+	it('collects todos under headings, skipping frontmatter and fences', () => {
+		const compiled = buildMatcher({ items: defaultItems() });
+		const text = [
+			'---',
+			'title: TODO: frontmatter ignored',
+			'---',
+			'# Heading one',
+			'TODO: first task',
+			'plain todo should not match',
+			'FIXME: second task',
+			'```',
+			'todo: inside fence ignored',
+			'```',
+			'## Heading two',
+			'TODO: and FIXME: same line',
+			'',
+		].join('\n');
+		const tree = collectTodosFromText(text, compiled);
+		expect(tree.total).toBe(4);
+		expect(tree.groups.map((group) => group.text)).toEqual([
+			'Heading one',
+			'Heading two',
+		]);
+		expect(tree.groups[0]?.items.map((item) => item.matched)).toEqual(['TODO:', 'FIXME:']);
+		expect(tree.groups[1]?.items.map((item) => item.rest)).toEqual(['and', 'same line']);
+		expect(tree.groups[1]?.items[0]?.summary).toBe('and');
+	});
+
+	it('groups by type with saved order and legacy colon-less keys', () => {
+		const compiled = buildMatcher({ items: defaultItems() });
+		const tree = collectTodosFromText(
+			'TODO: a\nFIXME: b\nWIP: c\nTEST: d\n',
+			compiled
+		);
+		const grouped = groupTodosByType(tree, compiled, ['WIP', 'TEST:']);
+		expect(grouped.map((group) => group.key)).toEqual([
+			'WIP:',
+			'TEST:',
+			'FIXME:',
+			'TODO:',
+		]);
+		expect(compareTodoTypeEntries({ key: 'BUG:' }, { key: 'fixme:' })).toBeLessThan(0);
+	});
+
+	it('moves type keys before or after the drop target', () => {
+		expect(moveTypeKey(['TODO:', 'FIXME:', 'WIP:'], 'WIP:', 'TODO:', true)).toEqual([
+			'WIP:',
+			'TODO:',
+			'FIXME:',
+		]);
+		expect(moveTypeKey(['TODO:', 'FIXME:', 'WIP:'], 'TODO:', 'WIP:', false)).toEqual([
+			'FIXME:',
+			'WIP:',
+			'TODO:',
+		]);
+		expect(moveTypeKey(['TODO:', 'FIXME:'], 'TODO:', 'TODO:', true)).toEqual([
+			'TODO:',
+			'FIXME:',
+		]);
+	});
+});

@@ -1,0 +1,82 @@
+import {
+	DEFAULT_RADIUS,
+	MAX_RADIUS,
+	MIN_RADIUS,
+	STYLES_WITH_RADIUS,
+	STYLE_PRESETS,
+} from './constants';
+import type { HighlightStyle, TodoItem } from './types';
+
+export function normalizeStyle(style: unknown): HighlightStyle {
+	return typeof style === 'string' && (STYLE_PRESETS as readonly string[]).includes(style)
+		? (style as HighlightStyle)
+		: 'realistic';
+}
+
+export function clampBorderWidth(value: unknown): number {
+	const n = Number(value);
+	if (!Number.isFinite(n)) return 0;
+	return Math.max(0, Math.min(8, n));
+}
+
+export function supportsCustomRadius(style: unknown): boolean {
+	return STYLES_WITH_RADIUS.includes(normalizeStyle(style));
+}
+
+export function defaultRadiusFor(style: unknown): number {
+	return DEFAULT_RADIUS[normalizeStyle(style)] ?? 8;
+}
+
+export function clampRadius(value: unknown, fallback: number): number {
+	const n = Number(value);
+	if (!Number.isFinite(n)) return fallback;
+	return Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, n));
+}
+
+export function isValidHex(value: unknown): value is string {
+	return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value);
+}
+
+export function normalizeItem(raw: unknown): TodoItem {
+	const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+	const style = normalizeStyle(item.style);
+	return {
+		keyword: typeof item.keyword === 'string' ? item.keyword : '',
+		color: isValidHex(item.color) ? item.color : '#b1ffff',
+		borderColor: isValidHex(item.borderColor) ? item.borderColor : '#000000',
+		borderWidth: clampBorderWidth(item.borderWidth),
+		style,
+		radius: clampRadius(item.radius, defaultRadiusFor(style)),
+		enabled: item.enabled !== false,
+		preset: item.preset === true,
+		ignoreKeywordWarning: item.ignoreKeywordWarning === true,
+	};
+}
+
+// Pick a readable dark/light text color for the chosen background.
+export function contrastText(hex: string): string {
+	const m = /^#?([0-9a-fA-F]{6})$/.exec(hex || '');
+	if (!m || !m[1]) return '#141414';
+	const n = parseInt(m[1], 16);
+	const r = (n >> 16) & 255;
+	const g = (n >> 8) & 255;
+	const b = n & 255;
+	const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+	return yiq > 110 ? '#141414' : '#f7f7f7';
+}
+
+export function buildInlineStyle(
+	item: Pick<TodoItem, 'color' | 'borderColor' | 'borderWidth' | 'radius' | 'style'>
+): string {
+	return [
+		`--cc-bg:${item.color}`,
+		`--cc-fg:${contrastText(item.color)}`,
+		`--cc-border-color:${item.borderColor}`,
+		`--cc-border-width:${clampBorderWidth(item.borderWidth)}px`,
+		`--cc-radius:${clampRadius(item.radius, defaultRadiusFor(item.style))}px`,
+	].join(';');
+}
+
+export function tagClasses(item: Pick<TodoItem, 'style'>): string {
+	return `cc-tag cc-style-${normalizeStyle(item.style)}`;
+}

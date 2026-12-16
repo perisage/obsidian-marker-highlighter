@@ -23,7 +23,7 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:`, `WIP:`, `
   - Each row shows a colored keyword badge (using that highlighter's background, border and style) followed by a one-line, ellipsis-truncated summary of the original text after the keyword (inline Markdown markers are stripped; hover shows the full remainder).
   - Clicking a todo jumps to that line in the editor.
   - Fenced code blocks and YAML frontmatter are ignored so code examples do not appear as todos.
-  - The view updates live as you switch notes or edit. It opens automatically whenever the plugin loads and the tab is missing (first enable, plugin reload/update, re-enable) unless you closed the tab yourself; reopen it from the ribbon icon or the `Open Todo Tree` command.
+  - The view updates live as you switch notes or edit. It opens automatically whenever the plugin loads and the tab is missing (first enable, plugin reload/update, re-enable) unless you closed the tab yourself; reopen it from the ribbon icon or the `Open todo tree` command.
 - **Built-in presets:**
 
   | Keyword | Meaning | Background | Border | Style |
@@ -45,13 +45,13 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:`, `WIP:`, `
 
 ## Installation
 
-1. Copy the plugin folder to your vault:
+1. Download `manifest.json`, `main.js` and `styles.css` from the latest GitHub release.
+2. Place them in your vault:
    ```
    <your-vault>/.obsidian/plugins/todo-highlighter/
    ```
-   The folder must contain `manifest.json`, `main.js` and `styles.css`.
-2. In Obsidian open **Settings → Community plugins**, reload plugins if needed, and enable **Todo Highlighter**.
-3. Open the plugin settings to manage highlighters.
+3. In Obsidian open **Settings → Community plugins**, reload plugins if needed, and enable **Todo Highlighter**.
+4. Open the plugin settings to manage highlighters.
 
 > The stylesheet filename must be `styles.css` (plural) — Obsidian only loads that exact name.
 
@@ -60,26 +60,60 @@ An Obsidian plugin that highlights keywords such as `TODO:`, `FIXME:`, `WIP:`, `
 - Keywords are highlighted automatically as you type or read. Because decorations are applied at render time, toggling the plugin off removes all highlighting immediately and your notes stay untouched.
 - Colors are chosen automatically for readable text contrast based on the background color.
 - Multiple highlighters are supported; if one keyword is a prefix of another, the longer keyword wins.
-- **Todo Tree** lives in the right sidebar. Use the toolbar toggle to switch between grouping by heading and grouping by todo type. In either mode, click a group row to expand/collapse it and click any todo to move the cursor there; in the type mode, drag a type row to reorder the groups. If you close the tab, use the ribbon icon (the same Todo Tree icon) or the `Open Todo Tree` command to reopen it.
+- **Todo Tree** lives in the right sidebar. Use the toolbar toggle to switch between grouping by heading and grouping by todo type. In either mode, click a group row to expand/collapse it and click any todo to move the cursor there; in the type mode, drag a type row to reorder the groups. If you close the tab, use the ribbon icon (the same Todo Tree icon) or the `Open todo tree` command to reopen it.
 
-## How it works
+## Development
 
-- **`main.js`**
-  - Builds a single combined regular expression from all enabled keywords and uses a CodeMirror 6 `MatchDecorator` + `Decoration.mark` to style matches in Live Preview / Source mode.
-  - Registers a Markdown post-processor that wraps matches in `<span>` elements in Reading view.
-  - `TodoTreeView` (an `ItemView` registered as `todo-highlighter-tree`) scans the active note with `collectTodosFromText()`, grouping matches by nearest ATX heading and skipping frontmatter/fenced code; it listens to workspace/editor/vault events and rebuilds its tree live. Its tab/ribbon icon is a custom icon (`todo-highlighter-tree`) registered via Obsidian's `addIcon()` using the Gruntfuggly/todo-tree container SVG (MIT), recolored with `currentColor`; each todo carries a readable `summary` of the text after the keyword.
-  - `groupTodosByType()` regroups the same scan result by enabled todo type using `settings.treeTypeOrder` (dragged order first, then alphabetical for new types); `treeMode` and `treeTypeOrder` are persisted in `data.json`.
-  - Stores settings in the plugin's `data.json`; changes are debounced, then applied to all open editors, re-rendered reading views, and refreshed Todo Tree panes. Each item carries a `preset` boolean so the settings panel can separate built-in presets from custom highlighters (legacy entries without the flag are classified by their keyword). `presetSeedVersion` in `data.json` tracks the one-time seeding of new built-in presets into existing installs.
-- **`styles.css`**
-  - Defines the base `.cc-tag` decoration and the four style presets (`.cc-style-realistic`, `.cc-style-rounded`, `.cc-style-pill`, `.cc-style-square`).
-  - Colors, border color/width and radius are passed per-match via inline CSS variables (`--cc-bg`, `--cc-fg`, `--cc-border-color`, `--cc-border-width`, `--cc-radius`).
-  - Contains all settings panel, color popover and Todo Tree sidebar styles.
+This plugin follows the [Obsidian sample plugin](https://github.com/obsidianmd/obsidian-sample-plugin) project structure: TypeScript sources in `src/` are type-checked and bundled by esbuild into `main.js` (generated, not committed).
+
+- **Node.js:** pinned via `.node-version` to `24.24.0`; use the fnm-managed Node 24 (not system/Homebrew Node).
+- **Package manager:** pnpm 12 (`packageManager` is pinned in `package.json`).
+- **Commands:**
+
+  ```bash
+  pnpm install         # install dependencies
+  pnpm run dev         # esbuild watch mode (rebuilds main.js on change)
+  pnpm run build       # tsc type-check + production bundle
+  pnpm run lint        # ESLint with eslint-plugin-obsidianmd
+  pnpm test            # Vitest unit tests for the core logic
+  ```
+
+- **Local testing:** after `pnpm run build`, copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/todo-highlighter/`, then fully reload Obsidian (or toggle the plugin off/on).
+- **Releases:** push a tag matching `manifest.json`'s `version` (no leading `v`); the GitHub Actions workflow builds the plugin and creates a draft release with `main.js`, `manifest.json` and `styles.css`. `version-bump.mjs` keeps `versions.json` in sync during `pnpm version`.
+
+### Project structure
+
+```
+src/
+├── main.ts               # plugin lifecycle, view registration, settings load/save
+├── core/
+│   ├── types.ts          # shared TypeScript interfaces
+│   ├── constants.ts      # style presets, palette, icons, storage keys
+│   ├── presets.ts        # built-in presets, seeding and legacy migration
+│   ├── keyword.ts        # literal keyword matching and symbol warning check
+│   ├── style.ts          # item normalization, CSS variables, contrast text
+│   ├── collect.ts        # markdown todo scanning and summaries
+│   └── grouping.ts       # grouping by todo type and reorder helpers
+├── editor/
+│   ├── codemirror.ts     # CodeMirror 6 MatchDecorator extension
+│   └── reading-view.ts   # reading-view post-processor
+├── settings/
+│   ├── tab.ts            # collapsible settings panel and item cards
+│   ├── number-stepper.ts # hold-to-repeat ±1 numeric stepper
+│   └── color-control.ts  # color swatch, popover and palette
+└── view/
+    └── todo-tree-view.ts # right-sidebar Todo Tree ItemView
+tests/                    # Vitest unit tests (core logic)
+styles.css                # all visual styles (loaded by Obsidian)
+```
 
 ## Compatibility
 
-- Obsidian 1.5.0+ (desktop and mobile; the settings panel is designed for desktop).
-- No external dependencies besides Obsidian's bundled CodeMirror 6 packages.
+- Obsidian 1.7.2+ (desktop and mobile; the settings panel is designed for desktop).
+- No external runtime dependencies; CodeMirror packages are provided by Obsidian.
 
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
+
+The project scaffolding (build configuration, ESLint/TypeScript setup and GitHub workflows) is based on the [Obsidian sample plugin](https://github.com/obsidianmd/obsidian-sample-plugin), which is licensed under 0BSD.

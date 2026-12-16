@@ -50,15 +50,15 @@
     border-radius: 0.15em;
 }
 
-/* Settings title with the loaded plugin version */
-.cc-settings .cc-settings-title-row {
+/* Settings header with the loaded plugin version */
+.cc-settings .cc-settings-header {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
+    justify-content: space-between;
     gap: 8px;
-    flex-wrap: wrap;
 }
 
-.cc-settings .cc-settings-title-row h2 {
+.cc-settings .cc-settings-header .setting-item-description {
     margin: 0;
 }
 
