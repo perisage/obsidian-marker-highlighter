@@ -7,7 +7,11 @@ import {
 import {
 	compareMarkerTypeEntries,
 	groupMarkersByType,
+	mergeTypeOrder,
 	moveTypeKey,
+	moveTypeKeyRelative,
+	moveTypeKeyToEdge,
+	reorderVisibleTypeKeys,
 	replaceTreeTypeKey,
 } from '../src/core/grouping';
 import {
@@ -575,6 +579,62 @@ describe('Marker Tree collection and grouping', () => {
 			'TODO',
 			'FIXME',
 		]);
+	});
+
+	it('keeps hidden type keys while merging visible types into the order', () => {
+		const merged = mergeTypeOrder(
+			['WIP', 'TASK', '', 'WIP', 'NOTE'],
+			['BUG', 'WIP', 'TEST']
+		);
+		expect(merged).toEqual(['WIP', 'TASK', 'NOTE', 'BUG', 'TEST']);
+		expect(mergeTypeOrder(null, ['BUG', 'TEST'])).toEqual(['BUG', 'TEST']);
+		expect(mergeTypeOrder(['WIP'], ['WIP'])).toEqual(['WIP']);
+	});
+
+	it('reorders visible types inside their existing full-order slots', () => {
+		const full = ['TASK', 'WIP', 'FIXME', 'TEST', 'NOTE'];
+		expect(
+			reorderVisibleTypeKeys(full, ['WIP', 'TEST'], ['TEST', 'WIP'])
+		).toEqual(['TASK', 'TEST', 'FIXME', 'WIP', 'NOTE']);
+		expect(
+			reorderVisibleTypeKeys(full, ['WIP', 'TEST'], ['WIP', 'TEST'])
+		).toEqual(full);
+		expect(
+			reorderVisibleTypeKeys(['TASK'], ['TASK', 'BUG'], ['BUG', 'TASK'])
+		).toEqual(['BUG', 'TASK']);
+	});
+
+	it('moves type keys by one step or to an edge with boundary no-ops', () => {
+		const order = ['TODO', 'FIXME', 'WIP'];
+		expect(moveTypeKeyRelative(order, 'FIXME', -1)).toEqual([
+			'FIXME',
+			'TODO',
+			'WIP',
+		]);
+		expect(moveTypeKeyRelative(order, 'FIXME', 1)).toEqual([
+			'TODO',
+			'WIP',
+			'FIXME',
+		]);
+		expect(moveTypeKeyRelative(order, 'TODO', -1)).toEqual(order);
+		expect(moveTypeKeyRelative(order, 'WIP', 1)).toEqual(order);
+		expect(moveTypeKeyRelative(order, 'MISSING', 1)).toEqual(order);
+		expect(moveTypeKeyRelative(order, 'FIXME', 0)).toEqual(order);
+		expect(moveTypeKeyRelative(order, 'FIXME', 0)).not.toBe(order);
+
+		expect(moveTypeKeyToEdge(order, 'WIP', 'top')).toEqual([
+			'WIP',
+			'TODO',
+			'FIXME',
+		]);
+		expect(moveTypeKeyToEdge(order, 'TODO', 'bottom')).toEqual([
+			'FIXME',
+			'WIP',
+			'TODO',
+		]);
+		expect(moveTypeKeyToEdge(order, 'TODO', 'top')).toEqual(order);
+		expect(moveTypeKeyToEdge(order, 'WIP', 'bottom')).toEqual(order);
+		expect(moveTypeKeyToEdge(order, 'MISSING', 'top')).toEqual(order);
 	});
 });
 

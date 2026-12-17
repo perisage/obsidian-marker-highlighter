@@ -85,6 +85,82 @@ export function moveTypeKey(
 	return list;
 }
 
+// Merge a saved type order with the types currently visible in the tree.
+// Saved keys (including types from other notes) keep their order; any visible
+// type missing from the saved order is appended in the given order.
+export function mergeTypeOrder(
+	savedOrder: unknown,
+	visibleKeys: readonly string[]
+): string[] {
+	const result: string[] = [];
+	const seen = new Set<string>();
+	const add = (key: unknown) => {
+		if (typeof key !== 'string') return;
+		const value = key.trim();
+		if (!value || seen.has(value)) return;
+		seen.add(value);
+		result.push(value);
+	};
+	if (Array.isArray(savedOrder)) {
+		for (const key of savedOrder) add(key);
+	}
+	for (const key of visibleKeys) add(key);
+	return result;
+}
+
+// Put `nextVisibleOrder` into the slots occupied by `visibleKeys` in the full
+// order while hidden types stay where they are. Returns a new array.
+export function reorderVisibleTypeKeys(
+	fullOrder: readonly string[],
+	visibleKeys: readonly string[],
+	nextVisibleOrder: readonly string[]
+): string[] {
+	const visible = new Set(visibleKeys);
+	const queue = nextVisibleOrder.slice();
+	const result = fullOrder.map((key) => {
+		if (!visible.has(key)) return key;
+		const next = queue.shift();
+		return next ?? key;
+	});
+	for (const key of queue) result.push(key);
+	return result;
+}
+
+// Move a key by `delta` positions (adjacent reordering). Out-of-range moves
+// return an unchanged copy.
+export function moveTypeKeyRelative(
+	order: readonly string[],
+	key: string,
+	delta: number
+): string[] {
+	const list = order.slice();
+	const from = list.indexOf(key);
+	if (from < 0 || !Number.isFinite(delta) || delta === 0) return list;
+	const to = from + Math.trunc(delta);
+	if (to < 0 || to >= list.length || to === from) return list;
+	list.splice(from, 1);
+	list.splice(to, 0, key);
+	return list;
+}
+
+// Move a key to the first or last position. Already-at-edge moves return an
+// unchanged copy.
+export function moveTypeKeyToEdge(
+	order: readonly string[],
+	key: string,
+	edge: 'top' | 'bottom'
+): string[] {
+	const list = order.slice();
+	const from = list.indexOf(key);
+	if (from < 0) return list;
+	if (edge === 'top' && from === 0) return list;
+	if (edge === 'bottom' && from === list.length - 1) return list;
+	list.splice(from, 1);
+	if (edge === 'top') list.unshift(key);
+	else list.push(key);
+	return list;
+}
+
 // Rename a marker's key inside the saved type order (called when a marker is
 // renamed in settings) while keeping order stable and de-duplicating.
 export function replaceTreeTypeKey(

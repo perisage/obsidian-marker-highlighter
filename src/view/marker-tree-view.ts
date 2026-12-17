@@ -1,7 +1,13 @@
-import { ItemView, setIcon, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Menu, setIcon, type WorkspaceLeaf } from 'obsidian';
 import { collectMarkersFromText } from '../core/collect';
 import { MARKER_TREE_ICON, VIEW_TYPE_MARKER_TREE } from '../core/constants';
-import { groupMarkersByType, moveTypeKey } from '../core/grouping';
+import {
+	groupMarkersByType,
+	mergeTypeOrder,
+	moveTypeKeyRelative,
+	moveTypeKeyToEdge,
+	reorderVisibleTypeKeys,
+} from '../core/grouping';
 import { buildInlineStyle, tagClasses } from '../core/style';
 import type {
 	CompiledMatcher,
@@ -10,6 +16,8 @@ import type {
 	MarkerTreeScan,
 } from '../core/types';
 import type MarkerHighlighterPlugin from '../main';
+
+type FocusKind = 'toggle' | 'more';
 
 export class MarkerTreeView extends ItemView {
 	plugin: MarkerHighlighterPlugin;
@@ -20,9 +28,14 @@ export class MarkerTreeView extends ItemView {
 	private rootExpanded = true;
 	private _renderedPath: string | null = null;
 	private _refreshTimer: number | null = null;
-	private _dragTypeKey: string | null = null;
-	private _suppressTypeClick = false;
-	private _currentTypeOrder: string[] = [];
+	private _pendingRefresh = false;
+	private _typeOrder: string[] = [];
+	private _typeVisibleKeys: string[] = [];
+	private _typeGroupsEl: HTMLElement | null = null;
+	private _typeGroupEls = new Map<string, HTMLElement>();
+	private _typeDragCancel: (() => void) | null = null;
+	private _statusEl: HTMLElement | null = null;
+	private _announceTimer: number | null = null;
 	private modeButtons: {
 		heading: HTMLButtonElement;
 		type: HTMLButtonElement;
@@ -100,6 +113,10 @@ export class MarkerTreeView extends ItemView {
 		refreshBtn.addEventListener('click', () => this.refreshTree());
 
 		this.listEl = this.contentEl.createDiv({ cls: 'marker-tree-list' });
+		this._statusEl = this.contentEl.createDiv({
+			cls: 'marker-tree-sr-status',
+			attr: { role: 'status', 'aria-live': 'polite' },
+		});
 
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', () => {
@@ -135,6 +152,10 @@ export class MarkerTreeView extends ItemView {
 	async onClose(): Promise<void> {
 		if (this._refreshTimer) window.clearTimeout(this._refreshTimer);
 		this._refreshTimer = null;
+		if (this._announceTimer) window.clearTimeout(this._announceTimer);
+		this._announceTimer = null;
+		this._typeDragCancel?.();
+		this._typeDragCancel = null;
 	}
 
 	private scheduleRefresh(delay = 150): void {
@@ -173,7 +194,16 @@ export class MarkerTreeView extends ItemView {
 
 	refreshTree(): void {
 		if (!this.listEl) return;
+		// Rebuilding the list mid-drag would detach the dragged row; defer the
+		// refresh until the drag finishes or is cancelled.
+		if (this._typeDragCancel) {
+			this._pendingRefresh = true;
+			return;
+		}
 		this.syncModeButtons();
+		this._typeVisibleKeys = [];
+		this._typeGroupsEl = null;
+		this._typeGroupEls.clear();
 
 		const view = this.plugin.getCurrentMarkdownView();
 		const file = view && view.file;
@@ -184,8 +214,7 @@ export class MarkerTreeView extends ItemView {
 			this.expandedHeadings.clear();
 			this.collapsedTypes.clear();
 			this.rootExpanded = true;
-			this._currentTypeOrder = [];
-			this._dragTypeKey = null;
+			this._typeOrder = [];
 		}
 
 		if (!view || !file) {
@@ -247,7 +276,7 @@ export class MarkerTreeView extends ItemView {
 			this.renderTypeMode(groupsEl, tree, compiled);
 			return;
 		}
-		this._currentTypeOrder = [];
+		this._typeVisibleKeys = [];
 
 		for (const group of tree.groups) {
 			const groupEl = groupsEl.createDiv({
@@ -302,26 +331,27 @@ export class MarkerTreeView extends ItemView {
 		tree: MarkerTreeScan,
 		compiled: CompiledMatcher
 	): void {
-		const typeGroups = groupMarkersByType(
-			tree,
-			compiled,
-			this.plugin.settings ? this.plugin.settings.treeTypeOrder : []
-		);
-		this._currentTypeOrder = typeGroups.map((group) => group.key);
+		const savedOrder = this.plugin.settings
+			? this.plugin.settings.treeTypeOrder
+			: [];
+		const typeGroups = groupMarkersByType(tree, compiled, savedOrder);
+		const visibleKeys = typeGroups.map((group) => group.key);
+		this._typeOrder = mergeTypeOrder(savedOrder, visibleKeys);
+		this._typeVisibleKeys = visibleKeys;
+		this._typeGroupsEl = groupsEl;
+		this._typeGroupEls.clear();
 
 		for (const group of typeGroups) {
 			const expanded = !this.collapsedTypes.has(group.key);
 			const groupEl = groupsEl.createDiv({
 				cls: 'marker-tree-node marker-tree-type-group',
 			});
-			const row = groupEl.createDiv({ cls: 'marker-tree-row marker-tree-type-row' });
-			row.setAttribute('draggable', 'true');
+			groupEl.dataset.typeKey = group.key;
+			this._typeGroupEls.set(group.key, groupEl);
+			const row = groupEl.createDiv({
+				cls: 'marker-tree-row marker-tree-type-row',
+			});
 			row.dataset.typeKey = group.key;
-			row.title = 'Click to expand or collapse · drag to reorder';
-
-			const chevron = row.createSpan({ cls: 'marker-tree-chevron' });
-			setIcon(chevron, 'chevron-right');
-			if (expanded) chevron.addClass('is-expanded');
 
 			const entryItem = group.entry.item;
 			const rawKeyword =
@@ -329,30 +359,78 @@ export class MarkerTreeView extends ItemView {
 			// Type rows are group headers, not marker items: tint the row with
 			// the marker color and use an accent bar plus a bold label.
 			row.setAttribute('style', buildInlineStyle(entryItem));
-			row.createSpan({ cls: 'marker-tree-type-swatch' });
-			row.createSpan({
+
+			const toggle = row.createEl('button', {
+				cls: 'marker-tree-type-toggle',
+				attr: {
+					type: 'button',
+					'aria-expanded': String(expanded),
+					'aria-label': `${rawKeyword}, ${group.items.length} markers`,
+					title: expanded ? 'Collapse' : 'Expand',
+				},
+			});
+			const chevron = toggle.createSpan({ cls: 'marker-tree-chevron' });
+			setIcon(chevron, 'chevron-right');
+			if (expanded) chevron.addClass('is-expanded');
+			toggle.createSpan({ cls: 'marker-tree-type-swatch' });
+			toggle.createSpan({
 				cls: 'marker-tree-type-label',
 				text: rawKeyword,
 				attr: { title: rawKeyword },
 			});
-			row.createSpan({ cls: 'marker-tree-badge', text: String(group.items.length) });
+			toggle.createSpan({
+				cls: 'marker-tree-badge',
+				text: String(group.items.length),
+			});
+			toggle.addEventListener('click', (event) => {
+				event.stopPropagation();
+				if (this.collapsedTypes.has(group.key)) {
+					this.collapsedTypes.delete(group.key);
+				} else {
+					this.collapsedTypes.add(group.key);
+				}
+				const scrollTop = this.listEl.scrollTop;
+				this.refreshTree();
+				this.listEl.scrollTop = scrollTop;
+				this.focusTypeControl(group.key, 'toggle');
+			});
 
 			const handle = row.createSpan({
 				cls: 'marker-tree-drag-handle',
 				attr: { 'aria-hidden': 'true', title: 'Drag to reorder' },
 			});
 			setIcon(handle, 'grip-vertical');
+			this.attachTypeDrag(groupEl, handle, group.key);
 
-			row.addEventListener('click', () => {
-				if (this._suppressTypeClick) return;
-				if (this.collapsedTypes.has(group.key)) {
-					this.collapsedTypes.delete(group.key);
-				} else {
-					this.collapsedTypes.add(group.key);
-				}
-				this.refreshTree();
+			const more = row.createEl('button', {
+				cls: 'marker-tree-type-more',
+				attr: {
+					type: 'button',
+					'aria-label': `Reorder ${rawKeyword}`,
+					'aria-haspopup': 'menu',
+					title: 'Reorder options',
+				},
 			});
-			this.attachTypeDrag(row, group.key);
+			setIcon(more, 'more-vertical');
+			more.addEventListener('click', (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				this.openTypeMenu(more, group.key);
+			});
+
+			row.addEventListener('keydown', (event) => {
+				if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+					return;
+				}
+				if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+				event.preventDefault();
+				event.stopPropagation();
+				this.moveVisibleTypeKey(
+					group.key,
+					event.key === 'ArrowUp' ? -1 : 1,
+					'toggle'
+				);
+			});
 
 			if (!expanded) continue;
 			const itemsEl = groupEl.createDiv({
@@ -364,71 +442,450 @@ export class MarkerTreeView extends ItemView {
 		}
 	}
 
-	private attachTypeDrag(row: HTMLElement, key: string): void {
-		const clearIndicators = () => {
-			if (!this.listEl) return;
-			this.listEl.querySelectorAll<HTMLElement>('.marker-tree-type-row').forEach((el) => {
-				el.removeClass('is-dragging');
-				el.removeClass('is-drop-before');
-				el.removeClass('is-drop-after');
-			});
+	private moveVisibleTypeKey(
+		key: string,
+		delta: number,
+		focusKind: FocusKind
+	): void {
+		const visible = this._typeVisibleKeys;
+		const nextVisible = moveTypeKeyRelative(visible, key, delta);
+		if (nextVisible.join('\u0000') === visible.join('\u0000')) return;
+		const nextFull = reorderVisibleTypeKeys(
+			this._typeOrder,
+			visible,
+			nextVisible
+		);
+		if (!this.applyTypeOrder(nextFull, key, focusKind)) return;
+		const nextIndex = this._typeVisibleKeys.indexOf(key);
+		const direction = delta < 0 ? 'up' : 'down';
+		this.announce(
+			`${key} moved ${direction}, ${nextIndex + 1} of ${this._typeVisibleKeys.length}`
+		);
+	}
+
+	private openTypeMenu(trigger: HTMLButtonElement, key: string): void {
+		const visible = this._typeVisibleKeys;
+		const idx = visible.indexOf(key);
+		if (idx < 0) return;
+		const menu = new Menu();
+		const applyMove = (nextVisible: string[], direction: string) => {
+			if (nextVisible.join('\u0000') === visible.join('\u0000')) return;
+			const nextFull = reorderVisibleTypeKeys(
+				this._typeOrder,
+				visible,
+				nextVisible
+			);
+			if (!this.applyTypeOrder(nextFull, key, 'more')) return;
+			const nextIndex = this._typeVisibleKeys.indexOf(key);
+			this.announce(
+				`${key} moved ${direction}, ${nextIndex + 1} of ${this._typeVisibleKeys.length}`
+			);
 		};
 
-		row.addEventListener('dragstart', (event) => {
-			if (!event.dataTransfer) return;
-			event.stopPropagation();
-			this._dragTypeKey = key;
-			this._suppressTypeClick = true;
-			event.dataTransfer.effectAllowed = 'move';
-			event.dataTransfer.setData('text/plain', key);
-			row.addClass('is-dragging');
+		menu.addItem((item) => {
+			item
+				.setTitle('Move up')
+				.setIcon('chevron-up')
+				.setDisabled(idx <= 0)
+				.onClick(() =>
+					applyMove(moveTypeKeyRelative(visible, key, -1), 'up')
+				);
+		});
+		menu.addItem((item) => {
+			item
+				.setTitle('Move down')
+				.setIcon('chevron-down')
+				.setDisabled(idx >= visible.length - 1)
+				.onClick(() =>
+					applyMove(moveTypeKeyRelative(visible, key, 1), 'down')
+				);
+		});
+		menu.addItem((item) => {
+			item
+				.setTitle('Move to top')
+				.setIcon('chevrons-up')
+				.setDisabled(idx <= 0)
+				.onClick(() =>
+					applyMove(moveTypeKeyToEdge(visible, key, 'top'), 'to top')
+				);
+		});
+		menu.addItem((item) => {
+			item
+				.setTitle('Move to bottom')
+				.setIcon('chevrons-down')
+				.setDisabled(idx >= visible.length - 1)
+				.onClick(() =>
+					applyMove(moveTypeKeyToEdge(visible, key, 'bottom'), 'to bottom')
+				);
 		});
 
-		row.addEventListener('dragend', () => {
-			this._dragTypeKey = null;
-			clearIndicators();
-			window.setTimeout(() => {
-				this._suppressTypeClick = false;
-			}, 80);
-		});
+		const rect = trigger.getBoundingClientRect();
+		menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
+	}
 
-		row.addEventListener('dragover', (event) => {
-			if (!this._dragTypeKey || this._dragTypeKey === key) return;
+	// Apply a new full type order: persist it, move the already-rendered group
+	// nodes in place (no rescan/rebuild) and keep focus and scroll position.
+	private applyTypeOrder(
+		nextOrder: string[],
+		focusKey?: string,
+		focusKind: FocusKind = 'toggle'
+	): boolean {
+		const prev = this._typeOrder;
+		if (
+			prev.length === nextOrder.length &&
+			prev.every((key, index) => key === nextOrder[index])
+		) {
+			return false;
+		}
+		this._typeOrder = nextOrder;
+		void this.plugin.setMarkerTreeTypeOrder(nextOrder);
+
+		const visibleSet = new Set(this._typeVisibleKeys);
+		const nextVisible = nextOrder.filter((key) => visibleSet.has(key));
+		this._typeVisibleKeys = nextVisible;
+		const container = this._typeGroupsEl;
+		if (container && this._typeGroupEls.size > 0) {
+			const scrollTop = this.listEl.scrollTop;
+			for (const key of nextVisible) {
+				const el = this._typeGroupEls.get(key);
+				if (el && el.parentElement === container) container.appendChild(el);
+			}
+			this.listEl.scrollTop = scrollTop;
+		}
+		if (focusKey) this.focusTypeControl(focusKey, focusKind);
+		return true;
+	}
+
+	private focusTypeControl(key: string, kind: FocusKind): void {
+		const groupEl = this._typeGroupEls.get(key);
+		if (!groupEl) return;
+		const selector =
+			kind === 'more' ? '.marker-tree-type-more' : '.marker-tree-type-toggle';
+		const control = groupEl.querySelector<HTMLElement>(selector);
+		control?.focus({ preventScroll: true });
+	}
+
+	private announce(message: string): void {
+		if (!this._statusEl) return;
+		if (this._announceTimer) window.clearTimeout(this._announceTimer);
+		this._statusEl.setText('');
+		this._announceTimer = window.setTimeout(() => {
+			this._announceTimer = null;
+			this._statusEl?.setText(message);
+		}, 30);
+	}
+
+	private attachTypeDrag(
+		groupEl: HTMLElement,
+		handle: HTMLElement,
+		key: string
+	): void {
+		const beginDrag = (startY: number, pointerId: number | null): void => {
+			this._typeDragCancel?.();
+			const container = this._typeGroupsEl;
+			if (!container || !groupEl.isConnected) return;
+
+			const initialVisible = this._typeVisibleKeys.slice();
+			const initialIndex = initialVisible.indexOf(key);
+			if (initialIndex < 0) return;
+			const initialRect = groupEl.getBoundingClientRect();
+			const grabOffsetY = startY - initialRect.top;
+			const groups: HTMLElement[] = [];
+			for (const child of Array.from(container.children)) {
+				if (child.classList.contains('marker-tree-type-group')) {
+					groups.push(child as HTMLElement);
+				}
+			}
+			const others = groups.filter((el) => el !== groupEl);
+			const otherKeys = initialVisible.filter((entry) => entry !== key);
+			const originalStyle = groupEl.getAttribute('style');
+			const usePointerCapture = pointerId !== null;
+			let dragging = false;
+			let finished = false;
+			let placeholder: HTMLElement | null = null;
+			let dropIndex = initialIndex;
+			let currentIndex = initialIndex;
+			let autoScrollRaf: number | null = null;
+			let lastClientY = startY;
+			let cancelSelf: () => void;
+
+			const setImportant = (
+				el: HTMLElement,
+				name: string,
+				value: string
+			): void => {
+				el.style.setProperty(name, value, 'important');
+			};
+
+			const cancelAnimations = (el: HTMLElement): void => {
+				if (typeof el.getAnimations !== 'function') return;
+				for (const animation of el.getAnimations()) animation.cancel();
+			};
+
+			// Compare the pointer against the other rows' header centers using
+			// layout offsets (offsetTop ignores running FLIP transforms, and
+			// header rows keep tall expanded groups predictable to sort).
+			const computeDropIndex = (pointerY: number): number => {
+				const containerRect = container.getBoundingClientRect();
+				const boxTop = containerRect.top + container.clientTop;
+				const pointerPos = pointerY - boxTop;
+				let index = 0;
+				for (const el of others) {
+					const row = el.querySelector<HTMLElement>(
+						'.marker-tree-type-row'
+					);
+					const center = row
+						? row.offsetTop + row.offsetHeight / 2
+						: el.offsetTop + el.offsetHeight / 2;
+					if (center < pointerPos) index++;
+				}
+				return index;
+			};
+
+			// Move the dashed slot to the new insertion point and FLIP-slide
+			// every affected group (and the slot itself) from its old visual
+			// position to its new layout position.
+			const movePlaceholder = (index: number): void => {
+				if (!placeholder || index === currentIndex) return;
+				const target = placeholder;
+				const animated: HTMLElement[] = [...others, target];
+				const oldTops = new Map<HTMLElement, number>();
+				for (const el of animated) {
+					oldTops.set(el, el.getBoundingClientRect().top);
+				}
+				for (const el of animated) cancelAnimations(el);
+				container.insertBefore(target, others[index] ?? null);
+				currentIndex = index;
+				for (const el of animated) {
+					const oldTop = oldTops.get(el);
+					if (oldTop === undefined) continue;
+					const delta = oldTop - el.getBoundingClientRect().top;
+					if (Math.abs(delta) < 0.5 || typeof el.animate !== 'function') {
+						continue;
+					}
+					el.animate(
+						[
+							{ transform: `translateY(${delta}px)` },
+							{ transform: 'translateY(0)' },
+						],
+						{
+							duration: 170,
+							easing: 'cubic-bezier(0.2, 0, 0, 1)',
+						}
+					);
+				}
+			};
+
+			const applyPointer = (clientY: number): void => {
+				lastClientY = clientY;
+				const containerRect = container.getBoundingClientRect();
+				const boxTop = containerRect.top + container.clientTop;
+				setImportant(
+					groupEl,
+					'top',
+					`${clientY - grabOffsetY - boxTop}px`
+				);
+				const nextIndex = computeDropIndex(clientY);
+				if (nextIndex !== dropIndex) {
+					dropIndex = nextIndex;
+					movePlaceholder(dropIndex);
+				}
+			};
+
+			const startAutoScroll = (): void => {
+				const tick = () => {
+					if (finished || !dragging) return;
+					const list = this.listEl;
+					const rect = list.getBoundingClientRect();
+					const edge = 28;
+					let delta = 0;
+					if (lastClientY < rect.top + edge) {
+						delta = -Math.ceil((rect.top + edge - lastClientY) / 3);
+					} else if (lastClientY > rect.bottom - edge) {
+						delta = Math.ceil((lastClientY - (rect.bottom - edge)) / 3);
+					}
+					if (delta !== 0) {
+						const max = Math.max(0, list.scrollHeight - list.clientHeight);
+						const step = Math.max(-14, Math.min(14, delta));
+						const next = Math.min(max, Math.max(0, list.scrollTop + step));
+						if (next !== list.scrollTop) {
+							list.scrollTop = next;
+							applyPointer(lastClientY);
+						}
+					}
+					autoScrollRaf = window.requestAnimationFrame(tick);
+				};
+				autoScrollRaf = window.requestAnimationFrame(tick);
+			};
+
+			const startDragging = (): void => {
+				container.addClass('is-type-reordering');
+				this.listEl.addClass('is-type-dragging');
+				placeholder = createDiv({ cls: 'marker-tree-type-placeholder' });
+				placeholder.style.height = `${initialRect.height}px`;
+				container.insertBefore(placeholder, groupEl);
+
+				// Float the real group element itself (row plus its visible
+				// children) so it renders in place and tracks the pointer.
+				groupEl.addClass('is-dragging');
+				const containerRect = container.getBoundingClientRect();
+				const boxTop = containerRect.top + container.clientTop;
+				const boxLeft = containerRect.left + container.clientLeft;
+				setImportant(groupEl, 'position', 'absolute');
+				setImportant(groupEl, 'left', `${initialRect.left - boxLeft}px`);
+				setImportant(groupEl, 'top', `${initialRect.top - boxTop}px`);
+				setImportant(groupEl, 'width', `${initialRect.width}px`);
+				setImportant(groupEl, 'margin', '0');
+				setImportant(groupEl, 'z-index', '1000');
+				setImportant(groupEl, 'pointer-events', 'none');
+				setImportant(groupEl, 'transition', 'none');
+				setImportant(groupEl, 'will-change', 'top');
+			};
+
+			const handleMove = (clientY: number): void => {
+				if (finished) return;
+				if (!dragging) {
+					if (Math.abs(clientY - startY) < 5) return;
+					dragging = true;
+					startDragging();
+					startAutoScroll();
+					if (pointerId !== null) {
+						try {
+							handle.setPointerCapture(pointerId);
+						} catch {
+							// Best-effort; window listeners still receive moves.
+						}
+					}
+				}
+				applyPointer(clientY);
+			};
+
+			const finish = (commit: boolean): void => {
+				if (finished) return;
+				finished = true;
+				if (usePointerCapture) {
+					window.removeEventListener('pointermove', onPointerMove, true);
+					window.removeEventListener('pointerup', onPointerUp, true);
+					window.removeEventListener('pointercancel', onPointerCancel, true);
+				} else {
+					window.removeEventListener('mousemove', onMouseMove, true);
+					window.removeEventListener('mouseup', onMouseUp, true);
+				}
+				window.removeEventListener('keydown', onKeyDown, true);
+				window.removeEventListener('blur', onBlur);
+				if (this._typeDragCancel === cancelSelf) {
+					this._typeDragCancel = null;
+				}
+				if (autoScrollRaf !== null) {
+					window.cancelAnimationFrame(autoScrollRaf);
+					autoScrollRaf = null;
+				}
+				if (pointerId !== null) {
+					try {
+						handle.releasePointerCapture(pointerId);
+					} catch {
+						// Capture may never have been acquired.
+					}
+				}
+				for (const el of others) cancelAnimations(el);
+				if (placeholder) cancelAnimations(placeholder);
+				placeholder?.remove();
+				placeholder = null;
+				container.removeClass('is-type-reordering');
+				this.listEl.removeClass('is-type-dragging');
+				groupEl.removeClass('is-dragging');
+				if (originalStyle === null) {
+					groupEl.removeAttribute('style');
+				} else {
+					groupEl.setAttribute('style', originalStyle);
+				}
+				if (!dragging || !commit) {
+					this.flushPendingRefresh();
+					return;
+				}
+				const nextVisible = otherKeys.slice();
+				nextVisible.splice(dropIndex, 0, key);
+				if (nextVisible.join('\u0000') !== initialVisible.join('\u0000')) {
+					const nextFull = reorderVisibleTypeKeys(
+						this._typeOrder,
+						initialVisible,
+						nextVisible
+					);
+					if (this.applyTypeOrder(nextFull, key, 'toggle')) {
+						const nextIndex = this._typeVisibleKeys.indexOf(key);
+						this.announce(
+							`${key} moved to ${nextIndex + 1} of ${this._typeVisibleKeys.length}`
+						);
+					}
+				}
+				this.flushPendingRefresh();
+			};
+
+			const onMouseMove = (moveEvent: MouseEvent) => {
+				moveEvent.preventDefault();
+				handleMove(moveEvent.clientY);
+			};
+			const onMouseUp = (upEvent: MouseEvent) => {
+				if (upEvent.button !== 0) return;
+				finish(true);
+			};
+			const onPointerMove = (moveEvent: PointerEvent) => {
+				if (moveEvent.pointerId !== pointerId) return;
+				moveEvent.preventDefault();
+				handleMove(moveEvent.clientY);
+			};
+			const onPointerUp = (upEvent: PointerEvent) => {
+				if (upEvent.pointerId !== pointerId) return;
+				finish(true);
+			};
+			const onPointerCancel = (cancelEvent: PointerEvent) => {
+				if (cancelEvent.pointerId !== pointerId) return;
+				finish(false);
+			};
+			const onKeyDown = (keyEvent: KeyboardEvent) => {
+				if (keyEvent.key !== 'Escape') return;
+				keyEvent.preventDefault();
+				keyEvent.stopPropagation();
+				finish(false);
+			};
+			const onBlur = () => finish(false);
+			cancelSelf = () => finish(false);
+
+			this._typeDragCancel = cancelSelf;
+			if (usePointerCapture) {
+				window.addEventListener('pointermove', onPointerMove, true);
+				window.addEventListener('pointerup', onPointerUp, true);
+				window.addEventListener('pointercancel', onPointerCancel, true);
+			} else {
+				window.addEventListener('mousemove', onMouseMove, true);
+				window.addEventListener('mouseup', onMouseUp, true);
+			}
+			window.addEventListener('keydown', onKeyDown, true);
+			window.addEventListener('blur', onBlur);
+		};
+
+		// Never let the browser start its own native drag from the handle.
+		handle.addEventListener('dragstart', (event) => event.preventDefault());
+		// Mouse uses the classic mouse event path; touch and pen use pointer
+		// events, matching the settings card drag implementation.
+		handle.addEventListener('mousedown', (event) => {
+			if (event.button !== 0) return;
 			event.preventDefault();
 			event.stopPropagation();
-			if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-			const rect = row.getBoundingClientRect();
-			const before = event.clientY < rect.top + rect.height / 2;
-			row.toggleClass('is-drop-before', before);
-			row.toggleClass('is-drop-after', !before);
+			beginDrag(event.clientY, null);
 		});
-
-		row.addEventListener('dragleave', (event) => {
-			const related = event.relatedTarget as Node | null;
-			if (related && row.contains(related)) return;
-			row.removeClass('is-drop-before');
-			row.removeClass('is-drop-after');
-		});
-
-		row.addEventListener('drop', (event) => {
-			if (!this._dragTypeKey || this._dragTypeKey === key) return;
+		handle.addEventListener('pointerdown', (event) => {
+			if (event.pointerType === 'mouse') return;
 			event.preventDefault();
 			event.stopPropagation();
-			const rect = row.getBoundingClientRect();
-			const before = event.clientY < rect.top + rect.height / 2;
-			const fromKey = this._dragTypeKey;
-			this._dragTypeKey = null;
-			clearIndicators();
-			window.setTimeout(() => {
-				this._suppressTypeClick = false;
-			}, 120);
-
-			const nextOrder = moveTypeKey(this._currentTypeOrder, fromKey, key, before);
-			if (nextOrder.join('\u0000') === this._currentTypeOrder.join('\u0000')) return;
-			this._currentTypeOrder = nextOrder;
-			void this.plugin.setMarkerTreeTypeOrder(nextOrder);
-			this.refreshTree();
+			beginDrag(event.clientY, event.pointerId);
 		});
+	}
+
+	private flushPendingRefresh(): void {
+		if (!this._pendingRefresh) return;
+		this._pendingRefresh = false;
+		this.refreshTree();
 	}
 
 	private createMarkerRow(item: MarkerTreeItem): HTMLElement {

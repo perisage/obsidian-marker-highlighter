@@ -19,7 +19,7 @@ Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` 
 - **Literal, case-insensitive matching** — in the default **Whole word** mode, `TODO:` matches `TODO:`, `todo:` and `Todo:`, but not `MYTODO:` or `TODO_LIST`. Keywords are matched exactly as configured; no colon is added automatically.
 - **40-color palette** — background and border pickers include 40 preset colors plus a custom color picker, with readable text contrast chosen automatically.
 - **Built-in presets** — eleven ready-made markers (see below), locked against accidental edits. Click **Edit Presets** to unlock per-preset **Edit** buttons; each preset is then edited and saved individually. **Reset to Defaults** asks for confirmation before restoring them while keeping your custom markers.
-- **Marker Tree sidebar** — lists all markers in the current note, grouped either by Markdown heading or by marker type. Click any item to jump to that line. In type mode, drag type groups to reorder them. Code blocks and YAML frontmatter are skipped, and the view updates live as you edit.
+- **Marker Tree sidebar** — lists all markers in the current note, grouped either by Markdown heading or by marker type. Click any item to jump to that line. In type mode, drag a type row's grip handle to reorder it, use the row's **⋮** menu (**Move up / Move down / Move to top / Move to bottom**), or focus a type row and press `Alt+↑` / `Alt+↓`. Code blocks and YAML frontmatter are skipped, and the view updates live as you edit.
 
 ## Marker Tree
 
@@ -27,7 +27,7 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 
 **Group by heading** — markers are listed under their nearest Markdown heading, each starting collapsed so you can scan the outline of the note.
 
-**Group by marker type** — markers are grouped by type (built-in and custom), ordered alphabetically or in your own drag-and-drop order. Click a type header to collapse it.
+**Group by marker type** — markers are grouped by type (built-in and custom), ordered alphabetically or in your own saved order. Click a type header to collapse it. To reorder types, drag the grip handle (mouse or touch), open the row's **⋮** menu and choose **Move up / Move down / Move to top / Move to bottom**, or focus a type row and press `Alt+↑` / `Alt+↓`.
 
 **Group by heading**
 
@@ -80,7 +80,7 @@ Open **Settings → Community plugins → Browse**, search for **Marker Highligh
 - Open **Settings → Marker Highlighter** to add, edit, enable or remove markers. Custom markers and built-in presets are shown in separate collapsible sections; use **Add Marker** to create a new custom marker, then click **Save**. Click **Edit** to modify a saved marker. Drag the grip handle on a saved custom marker card to reorder custom markers.
 - In a marker’s **Highlight area** field choose `Keyword only`, `Whole line` or `Whole paragraph`; in **Match rule** choose `Whole word`, `Contains` or `Line start only`; and in **Left indicator** choose `Line-start bar` (a short bar at the matched line start) or `Left border` (a thin continuous border along the highlighted area). The keyword itself keeps its own colored tag in every scope.
 - If any keyword ends with a letter or number instead of a colon or other symbol, the editor warns that it will also match that bare text in prose. Click **Add colon** to append `:`, or **Ignore** to keep that keyword as-is.
-- Open the **Marker Tree** view from its ribbon icon or the **Open marker tree** command. Switch between grouping by heading and grouping by marker type from the view toolbar.
+- Open the **Marker Tree** view from its ribbon icon or the **Open marker tree** command. Switch between grouping by heading and grouping by marker type from the view toolbar. In type mode, reorder type groups with the grip handle, the row **⋮** menu, or `Alt+↑` / `Alt+↓`.
 - If one keyword is a prefix of another (across all markers), the longer keyword takes precedence.
 
 ## Compatibility
