@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-marker-highlighter",
-	"version": "1.15.0",
+	"version": "1.15.1",
 	"description": "Highlight TODO:, FIXME:, HACK:, WIP:, BUG:, NOTE:, REVIEW: and custom markers with semantic colors, borders and style presets, plus a Marker Tree sidebar grouped by heading or draggable marker type.",
 	"main": "main.js",
 	"type": "module",
@@ -9,7 +9,7 @@
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
-		"lint": "eslint .",
+		"lint": "eslint . && node scripts/check-css.mjs",
 		"test": "vitest run"
 	},
 	"keywords": [],

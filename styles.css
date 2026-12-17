@@ -253,12 +253,21 @@
 }
 
 /* While a marker is being dragged, keep the grabbing cursor everywhere and
-   block accidental text selection. */
-body.cc-marker-dragging,
-body.cc-marker-dragging * {
-    cursor: grabbing !important;
-    user-select: none !important;
-    -webkit-user-select: none !important;
+   block accidental text selection. Scoped selectors raise specificity instead
+   of forcing declarations, which the Obsidian review bot flags. */
+body.cc-marker-dragging {
+    cursor: grabbing;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+body.cc-marker-dragging .cc-settings,
+body.cc-marker-dragging .cc-settings .cc-section-body,
+body.cc-marker-dragging .cc-settings .cc-section-body .cc-setting-card,
+body.cc-marker-dragging .cc-settings .cc-section-body .cc-setting-card * {
+    cursor: grabbing;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 /* Disabled markers: clearly greyed-out panel so enabled state is obvious */
@@ -1679,10 +1688,12 @@ body.cc-marker-dragging * {
     color: var(--text-faint, var(--text-muted));
 }
 
-/* Themed notice background (adapts to light and dark themes) */
-.notice.cc-notice {
-    background-color: var(--background-primary) !important;
-    color: var(--text-normal) !important;
+/* Themed notice background (adapts to light and dark themes). Body-scoped
+   selectors outrank Obsidian's default .notice rules without forcing styles. */
+body .notice.cc-notice,
+body .notice-container .notice.cc-notice {
+    background-color: var(--background-primary);
+    color: var(--text-normal);
     border: 1px solid var(--background-modifier-border);
     box-shadow: var(--shadow-s, 0 4px 12px rgba(0, 0, 0, 0.16));
 }

@@ -40,7 +40,8 @@ pnpm test
 ## Linting
 
 - ESLint is preconfigured with `eslint-plugin-obsidianmd` for Obsidian-specific rules.
-- Run `pnpm run lint` to lint the project.
+- `styles.css` must never use `!important` (the Obsidian review bot reports a CSS lint warning). Override styles by raising selector specificity (for example, scope with `body .notice.cc-notice` or a more specific ancestor) or by using Obsidian CSS variables.
+- Run `pnpm run lint` to run ESLint and the `scripts/check-css.mjs` CSS guard; it fails on any `!important` in `styles.css`.
 - A GitHub Action automatically lints every commit on all branches.
 
 ## File & folder conventions
