@@ -1,6 +1,17 @@
-import { App, PluginSettingTab, setIcon, type SettingDefinitionItem } from 'obsidian';
+import {
+	App,
+	Modal,
+	Notice,
+	PluginSettingTab,
+	setIcon,
+	type SettingDefinitionItem,
+} from 'obsidian';
 import { MAX_RADIUS, MIN_RADIUS } from '../core/constants';
-import { keywordNeedsSymbolWarning, normalizeKeyword } from '../core/keyword';
+import {
+	keywordNeedsSymbolWarning,
+	normalizeKeyword,
+	validateMarkerKeyword,
+} from '../core/keyword';
 import { resetBuiltinPresets } from '../core/presets';
 import {
 	clampBorderWidth,
@@ -16,12 +27,59 @@ import { buildNumberStepper } from './number-stepper';
 
 type SectionKey = 'custom' | 'presets';
 
+interface ConfirmModalOptions {
+	title: string;
+	message: string;
+	confirmLabel: string;
+	onConfirm: () => void;
+}
+
+class ConfirmModal extends Modal {
+	private readonly options: ConfirmModalOptions;
+
+	constructor(app: App, options: ConfirmModalOptions) {
+		super(app);
+		this.options = options;
+	}
+
+	onOpen(): void {
+		this.setTitle(this.options.title);
+		this.contentEl.empty();
+		this.contentEl.createEl('p', { text: this.options.message });
+		const actions = this.contentEl.createDiv({ cls: 'cc-modal-actions' });
+		const cancelBtn = actions.createEl('button', {
+			text: 'Cancel',
+			attr: { type: 'button' },
+		});
+		cancelBtn.addEventListener('click', () => this.close());
+		const confirmBtn = actions.createEl('button', {
+			text: this.options.confirmLabel,
+			cls: 'mod-warning',
+			attr: { type: 'button' },
+		});
+		confirmBtn.addEventListener('click', () => {
+			this.close();
+			this.options.onConfirm();
+		});
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
 export class MarkerHighlighterSettingTab extends PluginSettingTab {
 	plugin: MarkerHighlighterPlugin;
 	private colorPopover = new ColorPopoverManager();
 	private settingsRoot: HTMLElement | null = null;
 	// Presets are read-only until the user explicitly unlocks editing.
 	private presetsUnlocked = false;
+	// Custom markers are read-only once saved; this maps persisted items that
+	// are currently open for editing to their uncommitted draft copies.
+	// `pendingDraft` is a brand-new marker that has not been saved yet and is
+	// therefore not persisted in settings.items.
+	private editDrafts = new Map<MarkerItem, MarkerItem>();
+	private pendingDraft: MarkerItem | null = null;
 	// Collapsible section state (custom first, presets second).
 	private collapsedSections: Record<SectionKey, boolean> = {
 		custom: false,
@@ -137,8 +195,8 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		const custom = makeSection(
 			'custom',
 			'Custom markers',
-			customEntries.length,
-			'Your own markers are always editable. Use Add marker to create one right below; click this header to collapse or expand the section.'
+			customEntries.length + (this.pendingDraft ? 1 : 0),
+			'Your own markers. Use Add Marker to create one at the top; click Edit on a saved marker to change its configuration.'
 		);
 		const addBtn = custom.actions.createEl('button', {
 			cls: 'cc-section-btn is-cta',
@@ -146,47 +204,32 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		});
 		const addIcon = addBtn.createSpan({ cls: 'cc-section-btn-icon' });
 		setIcon(addIcon, 'plus');
-		addBtn.createSpan({ text: 'Add marker' });
-		addBtn.addEventListener('click', () => {
-			const newIndex = this.plugin.settings.items.length;
-			this.plugin.settings.items.push({
-				keyword: '',
-				color: '#fff3a3',
-				borderColor: '#9a8a3c',
-				borderWidth: 0,
-				style: 'rounded',
-				radius: defaultRadiusFor('rounded'),
-				enabled: true,
-				preset: false,
-				ignoreKeywordWarning: false,
-			});
-			// Reveal the section and bring the new card into view with focus on
-			// its keyword field so the user can start typing immediately.
-			this.collapsedSections.custom = false;
-			this.plugin.scheduleRefresh();
-			this.rerender();
-			const card = this.containerEl.querySelector<HTMLElement>(
-				`.cc-setting-card[data-index="${newIndex}"]`
-			);
-			if (!card) return;
-			if (typeof card.scrollIntoView === 'function') {
-				card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-			}
-			const keywordInput = card.querySelector<HTMLInputElement>(
-				'.cc-keyword-field input'
-			);
-			if (keywordInput) keywordInput.focus({ preventScroll: true });
-		});
+		addBtn.createSpan({ text: 'Add Marker' });
+		addBtn.addEventListener('click', () => this.handleAddMarker());
 
 		if (custom.body) {
-			if (customEntries.length === 0) {
+			if (customEntries.length === 0 && !this.pendingDraft) {
 				custom.body.createDiv({
 					cls: 'cc-section-empty',
-					text: 'No custom markers yet. Click Add marker to create one.',
+					text: 'No custom markers yet. Click Add Marker to create one.',
 				});
 			} else {
+				if (this.pendingDraft) {
+					this.renderItem(custom.body, this.pendingDraft, -1, {
+						preset: false,
+						editing: true,
+						draft: true,
+						presetUnlocked: false,
+					});
+				}
 				for (const { item, index } of customEntries) {
-					this.renderItem(custom.body, item, index, false);
+					const editing = this.editDrafts.has(item);
+					this.renderItem(custom.body, item, index, {
+						preset: false,
+						editing,
+						draft: false,
+						presetUnlocked: false,
+					});
 				}
 			}
 		}
@@ -197,8 +240,8 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			'Built-in presets',
 			presetEntries.length,
 			this.presetsUnlocked
-				? 'Editing unlocked — changes apply immediately and are saved. Click Done to lock the presets again.'
-				: 'Locked: use each switch to enable or disable a preset. Click Edit presets to change keywords, colors, styles or delete presets.'
+				? 'Editing unlocked — click Edit on a preset to change it, then click Save. Click Done to lock the presets again.'
+				: 'Locked: use each switch to enable or disable a preset. Click Edit Presets to enable per-preset editing.'
 		);
 		const resetBtn = presets.actions.createEl('button', {
 			cls: 'cc-section-btn',
@@ -206,13 +249,24 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		});
 		const resetIcon = resetBtn.createSpan({ cls: 'cc-section-btn-icon' });
 		setIcon(resetIcon, 'rotate-ccw');
-		resetBtn.createSpan({ text: 'Reset to defaults' });
+		resetBtn.createSpan({ text: 'Reset to Defaults' });
 		resetBtn.addEventListener('click', () => {
 			this.closeColorPopover();
-			this.plugin.settings.items = resetBuiltinPresets(this.plugin.settings.items);
-			this.presetsUnlocked = false;
-			this.plugin.scheduleRefresh();
-			this.rerender();
+			new ConfirmModal(this.app, {
+				title: 'Reset built-in presets?',
+				message:
+					'This restores all 11 built-in presets to their default keywords, styles, background colors, borders and enabled state. Any changes you made to built-in presets will be discarded. Your custom markers are kept.',
+				confirmLabel: 'Reset to Defaults',
+				onConfirm: () => {
+					this.clearPresetDrafts();
+					this.plugin.settings.items = resetBuiltinPresets(
+						this.plugin.settings.items
+					);
+					this.presetsUnlocked = false;
+					this.plugin.scheduleRefresh();
+					this.rerender();
+				},
+			}).open();
 		});
 
 		const unlockBtn = presets.actions.createEl('button', {
@@ -227,9 +281,11 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		});
 		const unlockIcon = unlockBtn.createSpan({ cls: 'cc-section-btn-icon' });
 		setIcon(unlockIcon, this.presetsUnlocked ? 'check' : 'pencil');
-		unlockBtn.createSpan({ text: this.presetsUnlocked ? 'Done' : 'Edit presets' });
+		unlockBtn.createSpan({ text: this.presetsUnlocked ? 'Done' : 'Edit Presets' });
 		unlockBtn.addEventListener('click', () => {
+			this.closeColorPopover();
 			this.presetsUnlocked = !this.presetsUnlocked;
+			if (!this.presetsUnlocked) this.clearPresetDrafts();
 			this.rerender();
 		});
 
@@ -237,11 +293,17 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			if (presetEntries.length === 0) {
 				presets.body.createDiv({
 					cls: 'cc-section-empty',
-					text: 'No built-in presets. Click Reset to defaults above to restore them.',
+					text: 'No built-in presets. Click Reset to Defaults above to restore them.',
 				});
 			} else {
 				for (const { item, index } of presetEntries) {
-					this.renderItem(presets.body, item, index, !this.presetsUnlocked);
+					const editing = this.editDrafts.has(item);
+					this.renderItem(presets.body, item, index, {
+						preset: true,
+						editing,
+						draft: false,
+						presetUnlocked: this.presetsUnlocked,
+					});
 				}
 			}
 		}
@@ -251,20 +313,97 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		this.closeColorPopover();
 		this.presetsUnlocked = false;
 		this.settingsRoot = null;
+		// Closing the settings tab discards unsaved edits and drafts.
+		this.editDrafts.clear();
+		this.pendingDraft = null;
+	}
+
+	private clearPresetDrafts(): void {
+		for (const key of Array.from(this.editDrafts.keys())) {
+			if (key.preset === true) this.editDrafts.delete(key);
+		}
+	}
+
+	private handleAddMarker(): void {
+		this.closeColorPopover();
+		this.collapsedSections.custom = false;
+
+		// Never create a second empty marker while one is already being edited.
+		if (this.pendingDraft) {
+			this.rerender();
+			this.revealAndFocusCard('[data-draft="true"]');
+			return;
+		}
+		const blankExisting = this.plugin.settings.items.find(
+			(item) => item.preset !== true && normalizeKeyword(item.keyword) === ''
+		);
+		if (blankExisting) {
+			this.editDrafts.set(blankExisting, { ...blankExisting });
+			const existingIndex = this.plugin.settings.items.indexOf(blankExisting);
+			this.rerender();
+			this.revealAndFocusCard(`.cc-setting-card[data-index="${existingIndex}"]`);
+			return;
+		}
+
+		this.pendingDraft = {
+			keyword: '',
+			color: '#fff3a3',
+			borderColor: '#9a8a3c',
+			borderWidth: 0,
+			style: 'rounded',
+			radius: defaultRadiusFor('rounded'),
+			enabled: true,
+			preset: false,
+			ignoreKeywordWarning: false,
+		};
+		this.rerender();
+		this.revealAndFocusCard('[data-draft="true"]');
+	}
+
+	private revealAndFocusCard(selector: string): void {
+		const root = this.settingsRoot ?? this.containerEl;
+		const card = root.querySelector<HTMLElement>(selector);
+		if (!card) return;
+		if (typeof card.scrollIntoView === 'function') {
+			card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+		}
+		const keywordInput = card.querySelector<HTMLInputElement>(
+			'.cc-keyword-field input'
+		);
+		if (keywordInput) keywordInput.focus({ preventScroll: true });
 	}
 
 	renderItem(
 		containerEl: HTMLElement,
 		item: MarkerItem,
 		index: number,
-		locked = false
+		options: {
+			preset: boolean;
+			editing: boolean;
+			draft: boolean;
+			presetUnlocked: boolean;
+		}
 	): void {
+		const { preset, editing, draft, presetUnlocked } = options;
+		const isCustom = !preset;
+		const locked = !editing;
+		// Editing cards work on a draft copy so nothing is applied until Save.
+		const working: MarkerItem =
+			editing && !draft ? this.editDrafts.get(item) ?? { ...item } : item;
+		// Presets can only be edited per card after Edit Presets is enabled.
+		const canEdit = isCustom || presetUnlocked;
+		const canDelete = isCustom || presetUnlocked;
+
 		const card = containerEl.createDiv({
 			cls: `cc-setting-card${locked ? ' is-locked' : ''}`,
 		});
-		card.setAttribute('data-index', String(index));
+		if (draft) {
+			card.setAttribute('data-draft', 'true');
+		} else {
+			card.setAttribute('data-index', String(index));
+		}
 
-		/* ---- Row 1: keyword + enable switch + delete ---- */
+		/* ---- Row 1: keyword + edit/save + enable switch + delete ---- */
 		const headRow = card.createDiv({ cls: 'cc-keyword-row' });
 
 		const keywordField = headRow.createDiv({ cls: 'cc-keyword-field' });
@@ -273,34 +412,99 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			cls: 'cc-text-input',
 			attr: { type: 'text', placeholder: 'e.g. TODO:', spellcheck: 'false' },
 		});
-		keywordInput.value = item.keyword;
+		keywordInput.value = working.keyword;
 		keywordInput.disabled = locked;
 		let syncKeywordWarning: (() => void) | null = null;
+		let syncKeywordValidation: (() => void) | null = null;
 		if (locked) {
-			keywordInput.title = 'Preset locked — click Edit presets to modify';
+			keywordInput.title = canEdit
+				? 'Click Edit to change this marker'
+				: 'Preset locked — click Edit Presets to enable editing';
 		} else {
 			keywordInput.addEventListener('input', () => {
 				this.closeColorPopover();
-				item.keyword = keywordInput.value;
+				working.keyword = keywordInput.value;
 				// Editing the keyword clears an earlier "Ignore" acknowledgement
 				// so the warning is re-evaluated for the new value.
-				if (item.ignoreKeywordWarning) item.ignoreKeywordWarning = false;
+				if (working.ignoreKeywordWarning) working.ignoreKeywordWarning = false;
 				syncKeywordWarning?.();
-				this.plugin.scheduleRefresh();
+				syncKeywordValidation?.();
 			});
 		}
 
 		const actions = headRow.createDiv({ cls: 'cc-card-actions' });
 
+		// Left to right: Edit/Save, enable switch, delete. The switch stays
+		// usable even when the rest of the card is read-only.
+		const actionBtn = actions.createEl('button', {
+			cls: `cc-card-btn${editing ? ' is-primary' : ''}`,
+			attr: {
+				type: 'button',
+				'aria-label': editing ? 'Save this marker' : 'Edit this marker',
+				title: editing
+					? 'Save this marker'
+					: canEdit
+						? 'Edit this marker'
+						: 'Preset locked — click Edit Presets to enable editing',
+			},
+		});
+		const actionIcon = actionBtn.createSpan({ cls: 'cc-card-btn-icon' });
+		setIcon(actionIcon, editing ? 'check' : 'pencil');
+		actionBtn.createSpan({ text: editing ? 'Save' : 'Edit' });
+		actionBtn.disabled = locked && !canEdit;
+		actionBtn.addEventListener('click', () => {
+			this.closeColorPopover();
+			if (!editing) {
+				if (!canEdit) return;
+				this.editDrafts.set(item, { ...item });
+				this.rerender();
+				this.revealAndFocusCard(`.cc-setting-card[data-index="${index}"]`);
+				return;
+			}
+			const currentItem = draft ? undefined : item;
+			const issue = validateMarkerKeyword(
+				working.keyword,
+				this.plugin.settings.items,
+				currentItem
+			);
+			if (issue) {
+				syncKeywordValidation?.();
+				keywordInput.focus();
+				return;
+			}
+			const normalized = normalizeKeyword(working.keyword);
+			if (draft) {
+				const committed: MarkerItem = {
+					...working,
+					keyword: normalized,
+					preset: false,
+				};
+				this.pendingDraft = null;
+				// The newest marker always appears at the top of the list.
+				this.plugin.settings.items.unshift(committed);
+			} else {
+				working.keyword = normalized;
+				Object.assign(item, working);
+				this.editDrafts.delete(item);
+			}
+			this.plugin.scheduleRefresh();
+			this.rerender();
+		});
+
 		const toggle = actions.createEl('button', {
 			cls: 'cc-switch',
-			attr: { type: 'button', role: 'switch', 'aria-label': 'Enable this marker' },
+			attr: {
+				type: 'button',
+				role: 'switch',
+				'aria-label': 'Enable this marker',
+			},
 		});
 		toggle.createSpan({ cls: 'cc-switch-thumb' });
 		let syncDisabledState: (() => void) | null = null;
 		const syncToggle = () => {
-			const on = item.enabled !== false;
+			const on = working.enabled !== false;
 			toggle.toggleClass('is-enabled', on);
+			card.toggleClass('is-marker-disabled', !on);
 			toggle.setAttribute('aria-checked', String(on));
 			toggle.setAttribute(
 				'title',
@@ -311,12 +515,14 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		syncToggle();
 		toggle.addEventListener('click', () => {
 			this.closeColorPopover();
-			item.enabled = item.enabled === false;
+			working.enabled = working.enabled === false;
 			syncToggle();
-			this.plugin.scheduleRefresh();
+			// Read-only cards apply the switch immediately. While editing, the
+			// change is part of the draft and is committed when Save is clicked.
+			if (!editing) this.plugin.scheduleRefresh();
 		});
 
-		if (!locked) {
+		if (canDelete) {
 			const deleteBtn = actions.createEl('button', {
 				cls: 'cc-icon-btn',
 				attr: {
@@ -327,11 +533,84 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			});
 			setIcon(deleteBtn, 'trash-2');
 			deleteBtn.addEventListener('click', () => {
-				this.plugin.settings.items.splice(index, 1);
-				this.plugin.scheduleRefresh();
-				this.rerender();
+				this.closeColorPopover();
+				const label = normalizeKeyword(item.keyword) || 'unsaved marker';
+				const message = draft
+					? 'Discard this new marker? It has not been saved yet.'
+					: preset
+						? `Delete the built-in preset \u201c${label}\u201d? It will be removed from the preset list. You can undo this within 5 seconds.`
+						: `Delete the marker \u201c${label}\u201d? Its highlight style will be removed. You can undo this within 5 seconds.`;
+				new ConfirmModal(this.app, {
+					title: draft ? 'Discard marker?' : 'Delete marker?',
+					message,
+					confirmLabel: draft ? 'Discard' : 'Delete',
+					onConfirm: () => {
+						if (draft) {
+							const removed = this.pendingDraft;
+							this.pendingDraft = null;
+							this.rerender();
+							this.showUndoNotice('Discarded unsaved marker.', () => {
+								this.pendingDraft = removed;
+								this.rerender();
+							});
+							return;
+						}
+						const removedDraft = this.editDrafts.get(item);
+						this.editDrafts.delete(item);
+						const removedIndex = this.plugin.settings.items.indexOf(item);
+						if (removedIndex !== -1) {
+							this.plugin.settings.items.splice(removedIndex, 1);
+						}
+						this.plugin.scheduleRefresh();
+						this.rerender();
+						this.showUndoNotice(`Deleted marker \u201c${label}\u201d.`, () => {
+							const insertAt = Math.min(
+								removedIndex === -1
+									? this.plugin.settings.items.length
+									: removedIndex,
+								this.plugin.settings.items.length
+							);
+							this.plugin.settings.items.splice(insertAt, 0, item);
+							if (removedDraft) this.editDrafts.set(item, removedDraft);
+							this.plugin.scheduleRefresh();
+							this.rerender();
+						});
+					},
+				}).open();
 			});
 		}
+
+		// Inline validation for markers being edited (empty or duplicate
+		// keyword). The red outline stays until the value is valid.
+		const keywordErrorEl = card.createDiv({
+			cls: 'cc-keyword-error',
+			attr: { role: 'alert' },
+		});
+		syncKeywordValidation = () => {
+			if (!editing) {
+				keywordInput.classList.remove('is-invalid');
+				keywordErrorEl.classList.remove('is-visible');
+				return;
+			}
+			const currentItem = draft ? undefined : item;
+			const issue = validateMarkerKeyword(
+				working.keyword,
+				this.plugin.settings.items,
+				currentItem
+			);
+			const invalid = issue !== null;
+			keywordInput.toggleClass('is-invalid', invalid);
+			keywordInput.setAttribute('aria-invalid', String(invalid));
+			keywordErrorEl.toggleClass('is-visible', invalid);
+			if (issue === 'empty') {
+				keywordErrorEl.setText('Enter a keyword for this marker.');
+			} else if (issue === 'duplicate') {
+				keywordErrorEl.setText(
+					`Keyword “${normalizeKeyword(working.keyword)}” is already used by another marker.`
+				);
+			}
+		};
+		syncKeywordValidation();
 
 		/* ---- Keyword delimiter warning (editable items only) ---- */
 		if (!locked) {
@@ -346,18 +625,18 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 
 			const addColonBtn = warningActions.createEl('button', {
 				cls: 'cc-warning-btn is-primary',
-				text: 'Add colon',
+				text: 'Add Colon',
 				attr: { type: 'button', title: 'Append “:” to the keyword' },
 			});
 			addColonBtn.addEventListener('click', () => {
 				const value = keywordInput.value.replace(/\s+$/, '');
 				if (!value || /[:：]$/.test(value)) return;
-				item.keyword = `${value}:`;
-				item.ignoreKeywordWarning = false;
-				keywordInput.value = item.keyword;
+				working.keyword = `${value}:`;
+				working.ignoreKeywordWarning = false;
+				keywordInput.value = working.keyword;
 				keywordInput.focus();
 				syncKeywordWarning?.();
-				this.plugin.scheduleRefresh();
+				syncKeywordValidation?.();
 			});
 
 			const ignoreBtn = warningActions.createEl('button', {
@@ -369,15 +648,15 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 				},
 			});
 			ignoreBtn.addEventListener('click', () => {
-				item.ignoreKeywordWarning = true;
+				working.ignoreKeywordWarning = true;
 				syncKeywordWarning?.();
-				this.plugin.scheduleRefresh();
 			});
 
 			syncKeywordWarning = () => {
-				const value = normalizeKeyword(item.keyword);
+				const value = normalizeKeyword(working.keyword);
 				const show =
-					keywordNeedsSymbolWarning(value) && item.ignoreKeywordWarning !== true;
+					keywordNeedsSymbolWarning(value) &&
+					working.ignoreKeywordWarning !== true;
 				warningEl.toggleClass('is-visible', show);
 				warningEl.setAttribute('aria-hidden', String(!show));
 				if (show) {
@@ -406,7 +685,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			const option = select.createEl('option', { text: label });
 			option.value = value;
 		}
-		select.value = normalizeStyle(item.style);
+		select.value = normalizeStyle(working.style);
 
 		// Corner radius (disabled when the style uses a fixed corner shape)
 		const radiusField = grid.createDiv({ cls: 'cc-field' });
@@ -422,7 +701,9 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 				'aria-label': 'Corner radius in px',
 			},
 		});
-		radiusInput.value = String(clampRadius(item.radius, defaultRadiusFor(item.style)));
+		radiusInput.value = String(
+			clampRadius(working.radius, defaultRadiusFor(working.style))
+		);
 		radiusGroup.createSpan({ cls: 'cc-unit', text: 'px' });
 		const radiusStepper = buildNumberStepper(radiusGroup, radiusInput, {
 			min: MIN_RADIUS,
@@ -430,14 +711,13 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			step: 1,
 			label: 'corner radius',
 			onChange: (value) => {
-				item.radius = clampRadius(value, defaultRadiusFor(item.style));
-				this.plugin.scheduleRefresh();
+				working.radius = clampRadius(value, defaultRadiusFor(working.style));
 			},
 		});
 
 		const syncRadiusState = () => {
-			const supported = supportsCustomRadius(item.style);
-			const enabled = item.enabled !== false;
+			const supported = supportsCustomRadius(working.style);
+			const enabled = working.enabled !== false;
 			const blocked = !supported || !enabled || locked;
 			radiusInput.disabled = blocked;
 			radiusStepper.setDisabled(blocked);
@@ -450,21 +730,19 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		syncRadiusState();
 		radiusInput.addEventListener('input', () => {
 			this.closeColorPopover();
-			if (!supportsCustomRadius(item.style)) return;
-			item.radius = clampRadius(radiusInput.value, defaultRadiusFor(item.style));
+			if (!supportsCustomRadius(working.style)) return;
+			working.radius = clampRadius(radiusInput.value, defaultRadiusFor(working.style));
 			radiusStepper.sync();
-			this.plugin.scheduleRefresh();
 		});
 
 		select.addEventListener('change', () => {
 			this.closeColorPopover();
-			item.style = normalizeStyle(select.value);
+			working.style = normalizeStyle(select.value);
 			// Switching presets resets the radius to that preset's default so
 			// e.g. moving to Pill still yields a fully rounded pill.
-			item.radius = defaultRadiusFor(item.style);
-			radiusInput.value = String(item.radius);
+			working.radius = defaultRadiusFor(working.style);
+			radiusInput.value = String(working.radius);
 			syncRadiusState();
-			this.plugin.scheduleRefresh();
 		});
 
 		// Background color
@@ -473,13 +751,12 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		const bgControl = bgField.createDiv({ cls: 'cc-color-control' });
 		const bgParts = buildColorControl(
 			bgControl,
-			() => item.color,
+			() => working.color,
 			(color) => {
-				item.color = color;
-				this.plugin.scheduleRefresh();
+				working.color = color;
 			},
 			this.colorPopover,
-			this.containerEl
+			this.settingsRoot ?? this.containerEl
 		);
 
 		// Border color + width
@@ -488,13 +765,12 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		const borderControl = borderField.createDiv({ cls: 'cc-border-control' });
 		const borderParts = buildColorControl(
 			borderControl,
-			() => item.borderColor,
+			() => working.borderColor,
 			(color) => {
-				item.borderColor = color;
-				this.plugin.scheduleRefresh();
+				working.borderColor = color;
 			},
 			this.colorPopover,
-			this.containerEl
+			this.settingsRoot ?? this.containerEl
 		);
 		const widthGroup = borderControl.createDiv({ cls: 'cc-number-group' });
 		const widthInput = widthGroup.createEl('input', {
@@ -508,7 +784,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 				title: 'Border width in px (0 = no border)',
 			},
 		});
-		widthInput.value = String(clampBorderWidth(item.borderWidth));
+		widthInput.value = String(clampBorderWidth(working.borderWidth));
 		widthGroup.createSpan({ cls: 'cc-unit', text: 'px' });
 		const widthStepper = buildNumberStepper(widthGroup, widthInput, {
 			min: 0,
@@ -516,20 +792,19 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			step: 1,
 			label: 'border width',
 			onChange: (value) => {
-				item.borderWidth = clampBorderWidth(value);
-				this.plugin.scheduleRefresh();
+				working.borderWidth = clampBorderWidth(value);
 			},
 		});
 		widthInput.addEventListener('input', () => {
 			this.closeColorPopover();
-			item.borderWidth = clampBorderWidth(widthInput.value);
+			working.borderWidth = clampBorderWidth(widthInput.value);
 			widthStepper.sync();
-			this.plugin.scheduleRefresh();
 		});
 
-		// Keep every field below the switch disabled while the marker is off.
+		// Keep every field below the switch disabled while the marker is off
+		// or the card is read-only.
 		syncDisabledState = () => {
-			const enabled = item.enabled !== false;
+			const enabled = working.enabled !== false;
 			const blocked = !enabled || locked;
 			grid.toggleClass('is-disabled', blocked);
 			select.disabled = blocked;
@@ -540,6 +815,33 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			syncRadiusState();
 		};
 		syncDisabledState();
+	}
+
+	private showUndoNotice(message: string, undo: () => void): void {
+		const notice = new Notice(message, 5000);
+		const parts = notice as unknown as {
+			containerEl?: HTMLElement;
+			noticeEl?: HTMLElement;
+		};
+		// `containerEl` exists on newer versions (1.8.7+); `noticeEl` covers older
+		// ones. Both are read through a cast so the code works on 1.7.2+.
+		// Tag both the outer box and message element so the CSS palette applies
+		// on every supported Obsidian version.
+		for (const el of [parts.containerEl, parts.noticeEl]) {
+			el?.classList.add('cc-notice');
+		}
+		const host = parts.noticeEl ?? parts.containerEl;
+		if (!host) return;
+		const undoBtn = host.createEl('button', {
+			text: 'Undo',
+			cls: 'cc-notice-undo',
+			attr: { type: 'button', 'aria-label': 'Undo delete marker' },
+		});
+		undoBtn.addEventListener('click', () => {
+			undoBtn.disabled = true;
+			undo();
+			notice.hide();
+		});
 	}
 
 	private closeColorPopover(): void {

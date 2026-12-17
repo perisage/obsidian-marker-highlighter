@@ -13,6 +13,7 @@ import {
 	buildMatcher,
 	keywordNeedsSymbolWarning,
 	normalizeKeyword,
+	validateMarkerKeyword,
 } from '../src/core/keyword';
 import {
 	BUILTIN_PRESET_KEY_SET,
@@ -349,5 +350,30 @@ describe('Marker Tree collection and grouping', () => {
 			'TODO:',
 			'FIXME:',
 		]);
+	});
+});
+
+
+describe('marker keyword validation', () => {
+	const items = [
+		customItem({ keyword: 'TODO:' }),
+		customItem({ keyword: 'SHIP:' }),
+	];
+
+	it('requires a non-empty, non-whitespace keyword', () => {
+		expect(validateMarkerKeyword('', items)).toBe('empty');
+		expect(validateMarkerKeyword('   ', items)).toBe('empty');
+		expect(validateMarkerKeyword(undefined, items)).toBe('empty');
+	});
+
+	it('rejects duplicate keywords case-insensitively', () => {
+		expect(validateMarkerKeyword('todo:', items)).toBe('duplicate');
+		expect(validateMarkerKeyword(' SHIP: ', items)).toBe('duplicate');
+	});
+
+	it('allows a new unique keyword and ignores the marker being edited', () => {
+		expect(validateMarkerKeyword('SHIP2:', items)).toBeNull();
+		expect(validateMarkerKeyword('ship:', items, items[1])).toBeNull();
+		expect(validateMarkerKeyword('todo:', items, items[1])).toBe('duplicate');
 	});
 });

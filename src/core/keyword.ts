@@ -13,6 +13,27 @@ export function normalizeKeyword(raw: string | null | undefined): string {
 	return (raw || '').trim();
 }
 
+export type MarkerKeywordIssue = 'empty' | 'duplicate' | null;
+
+// A marker keyword must be present and unique across all markers (built-in
+// presets included), compared case-insensitively and trimmed. When editing an
+// existing marker, pass it as `currentItem` so it does not collide with itself.
+export function validateMarkerKeyword(
+	rawKeyword: string | null | undefined,
+	items: ReadonlyArray<{ keyword: string }> | null | undefined,
+	currentItem?: { keyword: string } | null
+): MarkerKeywordIssue {
+	const keyword = normalizeKeyword(rawKeyword);
+	if (!keyword) return 'empty';
+	const key = keyword.toLowerCase();
+	for (const item of items ?? []) {
+		if (!item || item === currentItem) continue;
+		const existing = normalizeKeyword(item.keyword);
+		if (existing && existing.toLowerCase() === key) return 'duplicate';
+	}
+	return null;
+}
+
 // Keyword endings that look like ordinary words/letters/numbers without a
 // closing symbol (e.g. "TODO", "bug", "待办"). The settings panel warns about
 // these because they can also appear in normal prose; adding ":" or any other

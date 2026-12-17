@@ -45,7 +45,7 @@ export class ColorPopoverManager {
 			attr: { type: 'button' },
 		});
 		customBtn.createSpan({ cls: 'cc-custom-color-dot' });
-		customBtn.createSpan({ text: 'Custom color…' });
+		customBtn.createSpan({ text: 'Custom Color…' });
 
 		const nativeInput = customRow.createEl('input', {
 			cls: 'cc-native-color',

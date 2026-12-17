@@ -16,7 +16,7 @@ Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` 
 - **Customizable markers** — each marker has its own keyword, background color, border color/width (0–8 px), style preset (`Realistic`, `Rounded`, `Pill`, `Square`) and corner radius where applicable, plus an enable switch and delete button.
 - **Literal, case-insensitive matching** — `TODO:` matches `TODO:`, `todo:` and `Todo:`, but not `MYTODO:` or `TODO_LIST`. Keywords are matched exactly as configured; no colon is added automatically.
 - **40-color palette** — background and border pickers include 40 preset colors plus a custom color picker, with readable text contrast chosen automatically.
-- **Built-in presets** — eleven ready-made markers (see below), locked against accidental edits until you click **Edit presets**. **Reset to defaults** restores the built-in presets while keeping your custom markers.
+- **Built-in presets** — eleven ready-made markers (see below), locked against accidental edits. Click **Edit Presets** to unlock per-preset **Edit** buttons; each preset is then edited and saved individually. **Reset to Defaults** asks for confirmation before restoring them while keeping your custom markers.
 - **Marker Tree sidebar** — lists all markers in the current note, grouped either by Markdown heading or by marker type. Click any item to jump to that line. In type mode, drag type groups to reorder them. Code blocks and YAML frontmatter are skipped, and the view updates live as you edit.
 
 ## Marker Tree
@@ -53,7 +53,7 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 
 ## Custom markers
 
-Create your own markers in **Settings → Marker Highlighter → Custom markers**. Click **Add marker**, enter any keyword (for example `SHIP:`), then choose a style, corner radius, background and border. Custom markers are always editable and stay separate from the built-in presets.
+Create your own markers in **Settings → Marker Highlighter → Custom markers**. Click **Add Marker**, enter any keyword (for example `SHIP:`) and choose a style, corner radius, background and border, then click **Save**. New markers appear at the top of the list, and keywords must be non-empty and unique. Saved markers stay read-only until you click **Edit**, so a stray click cannot change your configuration; the enable switch keeps working while a card is read-only. Deleting a marker asks for confirmation first, then shows a **5-second Undo notice** so an accidental click can be reversed.
 
 <img src="docs/assets/marker-config.png" width="520" alt="Marker Highlighter settings panel">
 
@@ -73,8 +73,8 @@ Open **Settings → Community plugins → Browse**, search for **Marker Highligh
 
 ## Usage
 
-- Open **Settings → Marker Highlighter** to add, edit, enable or remove markers. Custom markers and built-in presets are shown in separate collapsible sections; use **Add marker** to create a new custom marker.
-- If a keyword ends with a letter or number instead of a colon or other symbol, the editor warns that it will also match that bare text in prose. Click **Add colon** to append `:`, or **Ignore** to keep it as-is.
+- Open **Settings → Marker Highlighter** to add, edit, enable or remove markers. Custom markers and built-in presets are shown in separate collapsible sections; use **Add Marker** to create a new custom marker, then click **Save**. Click **Edit** to modify a saved marker.
+- If a keyword ends with a letter or number instead of a colon or other symbol, the editor warns that it will also match that bare text in prose. Click **Add Colon** to append `:`, or **Ignore** to keep it as-is.
 - Open the **Marker Tree** view from its ribbon icon or the **Open marker tree** command. Switch between grouping by heading and grouping by marker type from the view toolbar.
 - If one keyword is a prefix of another, the longer keyword takes precedence.
 
