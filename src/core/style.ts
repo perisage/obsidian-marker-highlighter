@@ -2,6 +2,7 @@ import {
 	DEFAULT_RADIUS,
 	MARKER_INDICATORS,
 	MARKER_MATCH_MODES,
+	MARKER_REGIONS,
 	MARKER_SCOPES,
 	MAX_RADIUS,
 	MIN_RADIUS,
@@ -17,6 +18,7 @@ import type {
 	MarkerIndicator,
 	MarkerItem,
 	MarkerMatchMode,
+	MarkerRegion,
 	MarkerScope,
 } from './types';
 
@@ -45,6 +47,20 @@ export function normalizeIndicator(value: unknown): MarkerIndicator {
 		(MARKER_INDICATORS as readonly string[]).includes(value)
 		? (value as MarkerIndicator)
 		: 'none';
+}
+
+export function normalizeMatchRegions(value: unknown): MarkerRegion[] {
+	if (!Array.isArray(value)) return [];
+	const selected = new Set<string>();
+	for (const entry of value) {
+		if (
+			typeof entry === 'string' &&
+			(MARKER_REGIONS as readonly string[]).includes(entry)
+		) {
+			selected.add(entry);
+		}
+	}
+	return MARKER_REGIONS.filter((region) => selected.has(region));
 }
 
 export function clampBorderWidth(value: unknown): number {
@@ -105,6 +121,7 @@ export function normalizeItem(raw: unknown): MarkerItem {
 		scope: normalizeScope(item.scope),
 		matchMode: normalizeMatchMode(item.matchMode),
 		indicator: normalizeIndicator(item.indicator),
+		matchRegions: normalizeMatchRegions(item.matchRegions),
 		enabled: item.enabled !== false,
 		preset: item.preset === true,
 		ignoredKeywordWarnings,

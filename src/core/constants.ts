@@ -2,6 +2,7 @@ import type {
 	HighlightStyle,
 	MarkerIndicator,
 	MarkerMatchMode,
+	MarkerRegion,
 	MarkerScope,
 } from './types';
 
@@ -35,6 +36,11 @@ export const MARKER_INDICATORS: readonly MarkerIndicator[] = [
 	'none',
 	'marker',
 	'line',
+];
+
+export const MARKER_REGIONS: readonly MarkerRegion[] = [
+	'codeBlock',
+	'inlineCode',
 ];
 
 // Styles whose corner radius is user-configurable. Realistic and square keep

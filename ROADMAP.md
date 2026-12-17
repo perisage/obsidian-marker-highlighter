@@ -7,11 +7,12 @@
 
 - 插件 ID：`marker-highlighter`，安装目录 `.obsidian/plugins/marker-highlighter/`，最低 Obsidian `1.7.2`
 - 核心能力：字面量、不区分大小写的关键字高亮（背景色、边框色/宽度、4 种样式预设、圆角）；11 个内置预设（TASK、WIP、FIXME、HACK、BUG、REVIEW、TEST、NOTE、QUESTION、WARN、DEPRECATED，每个标记可匹配多个关键字）；自定义标记；40 色板
-- 高亮选项：每个标记可配置高亮范围（仅关键字 / 整行 / 段落）、匹配规则（整词 / 包含子串 / 仅行首）、左侧指示（行首短条 / 左侧细线 / 关闭）
-- Marker Tree 侧边栏：仅扫描当前笔记，跳过代码块与 frontmatter；按标题分组（默认折叠）或按标记类型分组；点击跳转、折叠、实时刷新。类型分组支持拖动抓手（Pointer Events，鼠标与触摸）、行尾菜单（上移/下移/置顶/置底）与 `Alt+↑/↓` 键盘排序，并保存完整类型顺序（含当前笔记未出现的类型）
+- 高亮选项：每个标记可配置高亮范围（仅关键字 / 整行 / 段落）、匹配规则（整词 / 包含子串 / 仅行首）、左侧指示（行首短条 / 左侧细线 / 关闭）、内容区域（默认跳过 frontmatter / 围栏代码块 / 行内代码 / 注释，可逐个开启代码块与行内代码；frontmatter 与注释始终跳过）
+- 三视图统一区域规则：`src/core/regions.ts` 是唯一判定入口，编辑区、阅读模式、Marker Tree 共用（frontmatter、围栏代码块、行内代码、HTML/`%%` 注释；frontmatter 由 Obsidian 渲染为笔记属性，始终跳过；注释始终跳过）；数学公式与缩进式代码块暂未纳入
+- Marker Tree 侧边栏：仅扫描当前笔记，按统一区域规则采集（frontmatter 与注释始终跳过；代码块、行内代码默认跳过、可按标记开启）；按标题分组（默认折叠）或按标记类型分组；点击跳转、折叠、实时刷新。类型分组支持拖动抓手（Pointer Events，鼠标与触摸）、行尾菜单（上移/下移/置顶/置底）与 `Alt+↑/↓` 键盘排序，并保存完整类型顺序（含当前笔记未出现的类型）
 - 设置页：自定义标记与内置预设分区展示；内置预设默认锁定，可解锁编辑；关键字芯片编辑与名称校验；自定义卡片已改用 Pointer Events 拖动排序（支持触屏、`Esc`/失焦取消、虚线占位与实时让位）；`Reset to defaults` 前有确认并保留自定义标记；删除有确认与 5 秒 Undo
 - 匹配实现要点：所有启用关键字合并为单个不区分大小写的正则，较长关键字优先；默认整词边界仅对 ASCII `[A-Za-z0-9_]` 生效；不自动补加或去掉冒号
-- 质量现状：`pnpm run build`、`pnpm test`（38 个 Vitest 用例，主要覆盖 `src/core`）、`pnpm run lint` 通过（0 errors，仍有 1 条 sentence-case warning）；`scripts/check-css.mjs` 已接入 lint，禁止样式使用 `!important`
+- 质量现状：`pnpm run build`、`pnpm test`（47 个 Vitest 用例，主要覆盖 `src/core`）、`pnpm run lint` 通过（0 errors，仍有 1 条 sentence-case warning）；`scripts/check-css.mjs` 已接入 lint，禁止样式使用 `!important`
 
 ## 设计约束
 
@@ -86,13 +87,15 @@
 
 ### F5. 高级匹配选项与实时匹配测试器
 
+**状态**：部分完成（“是否匹配代码块 / 行内代码”已按标记开关并接入三视图统一区域规则；大小写敏感、正则模式与实时匹配测试器尚未实现）
+
 **问题**：匹配规则目前固定为“不区分大小写、按配置原样匹配”，部分场景不够灵活，且用户难以确认自己的配置会命中哪些文本。
 
 **内容**：
 
 - 每个标记可开关大小写敏感
 - 可选正则表达式模式（高级选项，默认关闭并给出风险提示）
-- 可选是否匹配代码块、行内代码、frontmatter 内文本
+- 可选是否匹配代码块、行内代码内文本
 - 设置中的匹配测试框：输入示例文本，实时显示哪些位置会被哪个标记命中、哪个关键字优先，以及重复/冲突提示
 
 **验收要点**：非法正则不破坏编辑器高亮；正则模式避免使用 lookbehind（兼容 iOS < 16.4）；普通用户默认配置行为完全不变；测试器与实际匹配使用同一实现。
@@ -254,7 +257,9 @@
 
 ### I8. 不同视图对代码块 / 行内代码 / frontmatter 的处理不一致（新增，高优先）
 
-**现状**：
+**状态**：已完成（新增 `src/core/regions.ts` 统一区域引擎，编辑区、阅读模式、Marker Tree 共用 `analyzeMarkdownLines` / `isMatchHighlightable` / `markerAllowsRegion` / `classifyReadingRegion`；标记新增 `matchRegions` 字段与设置页 **Also match inside** 复选项，代码块 / 行内代码默认跳过、可按标记开启；frontmatter 与注释始终跳过——frontmatter 由 Obsidian 渲染为笔记属性，允许标记匹配 frontmatter 时 Properties 面板会被注入标签导致属性渲染损坏，因此不支持 frontmatter；段落范围不跨越区域边界；新增 9 个单元测试用例覆盖区域解析、归一化、策略与采集。数学公式与缩进式代码块仍保持原有行为，留待后续）
+
+**原现状**：
 
 - 实时预览 / 源码模式的 `src/editor/codemirror.ts` 对整行直接匹配，代码块、行内代码与 YAML frontmatter 内也会高亮
 - 阅读模式 `src/editor/reading-view.ts` 通过 `SKIP_SELECTOR` 跳过 `pre`、`code`、`.frontmatter`、`.metadata-container`
@@ -265,7 +270,7 @@
 **改进**：
 
 - 抽出一套统一的“可高亮区域 / 可采集区域”规则（frontmatter、围栏代码块、行内代码、注释），在编辑区、阅读模式、Marker Tree 三处共用并有统一测试
-- 与 F5 联动：为每个标记提供“是否匹配代码块/行内代码/frontmatter”的开关，默认值保持当前阅读模式的“跳过”语义或明确迁移说明
+- 与 F5 联动：为每个标记提供“是否匹配代码块/行内代码”的开关（frontmatter 由 Obsidian 渲染为 Properties，始终跳过），默认值保持当前阅读模式的“跳过”语义或明确迁移说明
 - 在设置或文档中说明行为，避免同一关键字在三处表现不同
 
 **验收要点**：同一份含代码块、行内代码、frontmatter 的测试笔记，在三种视图下的命中结果一致；开关关闭后恢复旧行为并有测试覆盖。

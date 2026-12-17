@@ -15,6 +15,16 @@ export type MarkerIndicator = 'none' | 'marker' | 'line';
 
 export type MarkerTreeMode = 'heading' | 'type';
 
+/**
+ * Non-body Markdown regions a marker skips by default and can opt into.
+ * Frontmatter (Obsidian Properties) and comments are managed/rendered by
+ * Obsidian itself, are never highlighted, and are therefore not selectable.
+ */
+export type MarkerRegion = 'codeBlock' | 'inlineCode';
+
+/** Every region the shared region engine can classify. */
+export type TextRegion = 'text' | MarkerRegion | 'frontmatter' | 'comment';
+
 /** A single marker entry as persisted in data.json. */
 export interface MarkerItem {
 	/** Display/identity name, unique across markers (e.g. "Task"). */
@@ -29,6 +39,8 @@ export interface MarkerItem {
 	scope: MarkerScope;
 	matchMode: MarkerMatchMode;
 	indicator: MarkerIndicator;
+	/** Non-body regions this marker also matches; empty skips them all. */
+	matchRegions: MarkerRegion[];
 	enabled: boolean;
 	preset: boolean;
 	/** Normalized lowercase keywords whose missing-symbol warning was dismissed. */

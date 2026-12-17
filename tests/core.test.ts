@@ -34,6 +34,14 @@ import {
 	resetBuiltinPresets,
 } from '../src/core/presets';
 import {
+	analyzeMarkdownLines,
+	analyzeMarkdownRegions,
+	isMatchHighlightable,
+	markerAllowsRegion,
+	matcherUsesRegion,
+	regionAt,
+} from '../src/core/regions';
+import {
 	buildInlineStyle,
 	clampBorderWidth,
 	clampRadius,
@@ -41,6 +49,7 @@ import {
 	normalizeIndicator,
 	normalizeItem,
 	normalizeMatchMode,
+	normalizeMatchRegions,
 	normalizeScope,
 	normalizeStyle,
 } from '../src/core/style';
@@ -308,6 +317,235 @@ describe('enhanced matching modes and scopes', () => {
 	});
 });
 
+describe('unified Markdown regions', () => {
+	it('classifies closed YAML frontmatter at the top of the note', () => {
+		const doc = analyzeMarkdownRegions(
+			['---', 'title: TODO: frontmatter', '---', 'TODO: body'].join('\n')
+		);
+		expect(doc.lines.map((line) => line.base)).toEqual([
+			'frontmatter',
+			'frontmatter',
+			'frontmatter',
+			'text',
+		]);
+		expect(regionAt(doc.lines[1], 0)).toBe('frontmatter');
+
+		const closedWithDots = analyzeMarkdownLines(['---', 'a: 1', '...', 'text']);
+		expect(closedWithDots.lines.map((line) => line.base)).toEqual([
+			'frontmatter',
+			'frontmatter',
+			'frontmatter',
+			'text',
+		]);
+
+		const unclosed = analyzeMarkdownRegions(
+			['---', 'title: TODO: still text', 'TODO: body'].join('\n')
+		);
+		expect(unclosed.lines.map((line) => line.base)).toEqual([
+			'text',
+			'text',
+			'text',
+		]);
+	});
+
+	it('classifies fenced code blocks for backticks, tildes and fence lengths', () => {
+		const doc = analyzeMarkdownRegions(
+			[
+				'```ts',
+				'const x = "TODO:";',
+				'```',
+				'~~~',
+				'TODO: tilde block',
+				'~~~',
+				'````md',
+				'```',
+				'TODO: four-backtick block',
+				'~~~',
+				'````',
+				'TODO: body after fences',
+			].join('\n')
+		);
+		expect(doc.lines.map((line) => line.base)).toEqual([
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'text',
+		]);
+
+		const unclosed = analyzeMarkdownLines(['```', 'TODO: code', '~~~']);
+		expect(unclosed.lines.every((line) => line.base === 'codeBlock')).toBe(true);
+
+		const mismatched = analyzeMarkdownLines(['````', '```', '~~~', '````']);
+		expect(mismatched.lines.every((line) => line.base === 'codeBlock')).toBe(
+			true
+		);
+	});
+
+	it('treats backtick info strings with backticks as inline code, not a fence', () => {
+		const line = '```code```';
+		const doc = analyzeMarkdownLines([line, 'TODO: body']);
+		expect(doc.lines[0]?.base).toBe('text');
+		expect(regionAt(doc.lines[0], 0)).toBe('inlineCode');
+		expect(regionAt(doc.lines[0], line.length)).toBe('text');
+		// Not a fence opener, so the following line stays body text.
+		expect(doc.lines[1]?.base).toBe('text');
+	});
+
+	it('classifies inline code spans with multi-backtick and escape handling', () => {
+		const line = '`TODO:` and ``code `TODO:` here`` end';
+		const info = analyzeMarkdownLines([line]).lines[0];
+		expect(regionAt(info, 0)).toBe('inlineCode');
+		const firstEnd = line.indexOf('`', 1);
+		expect(regionAt(info, firstEnd)).toBe('inlineCode');
+		const doubleStart = line.indexOf('``');
+		expect(regionAt(info, doubleStart)).toBe('inlineCode');
+		// Single backticks inside a double-backtick span are part of the code.
+		expect(regionAt(info, line.indexOf('`TODO:` here') + 6)).toBe('inlineCode');
+		expect(regionAt(info, line.indexOf(' and ') + 1)).toBe('text');
+		expect(regionAt(info, line.length)).toBe('text');
+
+		const escaped = analyzeMarkdownLines(['\\`TODO: escaped\\`']);
+		expect(escaped.lines[0]?.spans).toEqual([]);
+		const unmatched = analyzeMarkdownLines(['a `TODO: no closer']);
+		expect(unmatched.lines[0]?.spans).toEqual([]);
+	});
+
+	it('classifies HTML and Obsidian comments across lines', () => {
+		const doc = analyzeMarkdownLines([
+			'before <!-- hidden `TODO:` --> after TODO: visible',
+			'<!--',
+			'TODO: hidden html',
+			'-->',
+			'%%',
+			'TODO: hidden obsidian',
+			'%%',
+			'end %% inline %% tail',
+		]);
+		const first = doc.lines[0];
+		if (!first) throw new Error('expected line info');
+		const commentStart = 'before '.length;
+		expect(regionAt(first, 0)).toBe('text');
+		expect(regionAt(first, commentStart)).toBe('comment');
+		// The backticks inside the comment do not create an inline code span.
+		expect(regionAt(first, commentStart + '<!-- hidden '.length)).toBe(
+			'comment'
+		);
+		const afterComment = first.spans[0]?.to ?? 0;
+		expect(regionAt(first, afterComment + 1)).toBe('text');
+		expect(regionAt(doc.lines[1], 0)).toBe('comment');
+		expect(regionAt(doc.lines[2], 0)).toBe('comment');
+		expect(regionAt(doc.lines[3], 0)).toBe('comment');
+		expect(regionAt(doc.lines[4], 0)).toBe('comment');
+		expect(regionAt(doc.lines[5], 0)).toBe('comment');
+		expect(regionAt(doc.lines[6], 0)).toBe('comment');
+		expect(regionAt(doc.lines[7], 0)).toBe('text');
+		const tailCommentStart = 'end '.length;
+		expect(regionAt(doc.lines[7], tailCommentStart)).toBe('comment');
+		expect(
+			regionAt(doc.lines[7], 'end %% inline %%'.length + 1)
+		).toBe('text');
+
+		// Blank lines inside a multi-line comment keep the comment state.
+		const blankInsideComment = analyzeMarkdownLines([
+			'<!--',
+			'',
+			'TODO: hidden after blank line',
+			'-->',
+			'TODO: visible',
+		]);
+		expect(regionAt(blankInsideComment.lines[2], 0)).toBe('comment');
+		expect(regionAt(blankInsideComment.lines[4], 0)).toBe('text');
+
+		// A fence opener inside a multi-line comment stays comment text.
+		const fenceInsideComment = analyzeMarkdownLines([
+			'<!--',
+			'```',
+			'TODO: hidden',
+			'-->',
+			'TODO: visible',
+		]);
+		expect(fenceInsideComment.lines.map((line) => line.base)).toEqual([
+			'text',
+			'text',
+			'text',
+			'text',
+			'text',
+		]);
+		expect(regionAt(fenceInsideComment.lines[2], 0)).toBe('comment');
+		expect(regionAt(fenceInsideComment.lines[4], 0)).toBe('text');
+	});
+
+	it('does not parse comments inside inline code or code blocks', () => {
+		const inlineLine = '`%% not a comment`';
+		const inlineDoc = analyzeMarkdownLines([inlineLine]);
+		expect(inlineDoc.lines[0]?.spans).toEqual([
+			{ from: 0, to: inlineLine.length, region: 'inlineCode' },
+		]);
+		const blockDoc = analyzeMarkdownLines([
+			'```',
+			'<!-- inside code -->',
+			'```',
+		]);
+		expect(blockDoc.lines[1]).toEqual({ base: 'codeBlock', spans: [] });
+	});
+
+	it('normalizes matchRegions and enforces per-region policy', () => {
+		const normalized = normalizeItem({
+			keywords: ['TODO:'],
+			matchRegions: ['inlineCode', 'bogus', 'codeBlock', 'inlineCode', 42],
+		});
+		expect(normalized.matchRegions).toEqual(['codeBlock', 'inlineCode']);
+		expect(normalizeItem({ keywords: ['TODO:'] }).matchRegions).toEqual([]);
+		expect(normalizeMatchRegions('codeBlock')).toEqual([]);
+		expect(normalizeMatchRegions(null)).toEqual([]);
+
+		const plain = customItem({ keywords: ['TODO:'] });
+		const codeAware = customItem({
+			keywords: ['TODO:'],
+			matchRegions: ['codeBlock', 'inlineCode'],
+		});
+		const inlineInfo = {
+			base: 'text' as const,
+			spans: [{ from: 3, to: 12, region: 'inlineCode' as const }],
+		};
+		expect(markerAllowsRegion(plain, 'text')).toBe(true);
+		expect(markerAllowsRegion(plain, 'comment')).toBe(false);
+		expect(markerAllowsRegion(codeAware, 'comment')).toBe(false);
+		expect(markerAllowsRegion(codeAware, 'frontmatter')).toBe(false);
+		expect(markerAllowsRegion(codeAware, 'codeBlock')).toBe(true);
+		expect(isMatchHighlightable(plain, inlineInfo, 0)).toBe(true);
+		expect(isMatchHighlightable(plain, inlineInfo, 3)).toBe(false);
+		expect(isMatchHighlightable(codeAware, inlineInfo, 3)).toBe(true);
+		expect(isMatchHighlightable(plain, { base: 'codeBlock', spans: [] }, 0)).toBe(
+			false
+		);
+		expect(
+			isMatchHighlightable(codeAware, { base: 'codeBlock', spans: [] }, 0)
+		).toBe(true);
+		expect(
+			isMatchHighlightable(codeAware, { base: 'frontmatter', spans: [] }, 0)
+		).toBe(false);
+		expect(regionAt(inlineInfo, 3)).toBe('inlineCode');
+		expect(regionAt(inlineInfo, 12)).toBe('text');
+
+		const plainMatcher = buildMatcher({ items: [plain] });
+		const codeMatcher = buildMatcher({ items: [codeAware] });
+		expect(matcherUsesRegion(plainMatcher, 'text')).toBe(true);
+		expect(matcherUsesRegion(plainMatcher, 'codeBlock')).toBe(false);
+		expect(matcherUsesRegion(codeMatcher, 'codeBlock')).toBe(true);
+		expect(matcherUsesRegion(codeMatcher, 'frontmatter')).toBe(false);
+		expect(matcherUsesRegion(codeMatcher, 'comment')).toBe(false);
+	});
+});
+
 describe('marker schema normalization and migration', () => {
 	it('normalizes keyword by trimming only', () => {
 		expect(normalizeKeyword('  TODO:  ')).toBe('TODO:');
@@ -508,6 +746,61 @@ describe('Marker Tree collection and grouping', () => {
 		]);
 		expect(tree.groups[1]?.items.map((item) => item.rest)).toEqual(['and', 'same line']);
 		expect(tree.groups[1]?.items[0]?.summary).toBe('and');
+	});
+
+	it('skips inline code and comments when collecting markers by default', () => {
+		const compiled = buildMatcher({ items: defaultItems() });
+		const text = [
+			'# Heading',
+			'TODO: visible',
+			'Inline `TODO: hidden` text',
+			'Before %% TODO: hidden %% after FIXME: visible',
+			'<!-- TODO: hidden -->',
+			'NOTE: visible',
+		].join('\n');
+		const tree = collectMarkersFromText(text, compiled);
+		expect(tree.total).toBe(3);
+		expect(tree.groups[0]?.items.map((item) => item.matched)).toEqual([
+			'TODO:',
+			'FIXME:',
+			'NOTE:',
+		]);
+	});
+
+	it('collects opted-in regions and ignores headings inside code blocks', () => {
+		const compiled = buildMatcher({
+			items: [
+				customItem({
+					name: 'Task',
+					keywords: ['TODO:'],
+					matchRegions: ['codeBlock', 'inlineCode'],
+				}),
+			],
+		});
+		const text = [
+			'---',
+			'title: TODO: frontmatter never',
+			'---',
+			'# Real',
+			'```',
+			'# Fake',
+			'TODO: code match',
+			'```',
+			'Inline `TODO: inline match`',
+			'<!-- TODO: comment never -->',
+			'',
+		].join('\n');
+		const tree = collectMarkersFromText(text, compiled);
+		expect(tree.total).toBe(2);
+		const groups = Object.fromEntries(
+			tree.groups.map((group) => [
+				group.text,
+				group.items.map((item) => item.matched),
+			])
+		);
+		expect(groups['No heading']).toBeUndefined();
+		expect(groups['Real']).toEqual(['TODO:', 'TODO:']);
+		expect(groups['Fake']).toBeUndefined();
 	});
 
 	it('groups by marker name with exact saved order keys', () => {

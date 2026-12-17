@@ -24,11 +24,12 @@ import {
 	defaultRadiusFor,
 	normalizeIndicator,
 	normalizeMatchMode,
+	normalizeMatchRegions,
 	normalizeScope,
 	normalizeStyle,
 	supportsCustomRadius,
 } from '../core/style';
-import type { HighlightStyle, MarkerItem } from '../core/types';
+import type { HighlightStyle, MarkerItem, MarkerRegion } from '../core/types';
 import type MarkerHighlighterPlugin from '../main';
 import { buildColorControl, ColorPopoverManager } from './color-control';
 import { buildNumberStepper } from './number-stepper';
@@ -614,6 +615,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			...item,
 			keywords: [...item.keywords],
 			ignoredKeywordWarnings: [...item.ignoredKeywordWarnings],
+			matchRegions: [...(item.matchRegions ?? [])],
 		};
 	}
 
@@ -651,6 +653,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			scope: 'keyword',
 			matchMode: 'word',
 			indicator: 'none',
+			matchRegions: [],
 			enabled: true,
 			preset: false,
 			ignoredKeywordWarnings: [],
@@ -1460,6 +1463,43 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			working.indicator = normalizeIndicator(indicatorSelect.value);
 		});
 
+		// Content regions skipped by default: frontmatter (Obsidian Properties),
+		// fenced code blocks, inline code and comments. Frontmatter and comments
+		// are always skipped; code blocks and inline code can be enabled per
+		// marker.
+		const regionsField = grid.createDiv({ cls: 'cc-field cc-regions-field' });
+		regionsField.createDiv({ cls: 'cc-field-label', text: 'Also match inside' });
+		const regionsControl = regionsField.createDiv({ cls: 'cc-region-options' });
+		const regionOptions: Array<[MarkerRegion, string, string]> = [
+			['codeBlock', 'Code blocks', 'Match keywords inside fenced code blocks'],
+			['inlineCode', 'Inline code', 'Match keywords inside inline code spans'],
+		];
+		const selectedRegions = new Set(normalizeMatchRegions(working.matchRegions));
+		const regionInputs: HTMLInputElement[] = [];
+		for (const [region, label, title] of regionOptions) {
+			const option = regionsControl.createEl('label', {
+				cls: 'cc-region-option',
+				attr: { title },
+			});
+			const input = option.createEl('input', {
+				attr: {
+					type: 'checkbox',
+					'aria-label': `Also match inside ${label.toLowerCase()}`,
+				},
+			});
+			input.checked = selectedRegions.has(region);
+			input.addEventListener('change', () => {
+				this.closeColorPopover();
+				if (input.checked) selectedRegions.add(region);
+				else selectedRegions.delete(region);
+				working.matchRegions = normalizeMatchRegions(
+					Array.from(selectedRegions)
+				);
+			});
+			option.createSpan({ text: label });
+			regionInputs.push(input);
+		}
+
 		// Keep every field below the switch disabled while the marker is off
 		// or the card is read-only.
 		syncDisabledState = () => {
@@ -1474,6 +1514,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			scopeSelect.disabled = blocked;
 			matchSelect.disabled = blocked;
 			indicatorSelect.disabled = blocked;
+			for (const input of regionInputs) input.disabled = blocked;
 			syncRadiusState();
 		};
 		syncDisabledState();

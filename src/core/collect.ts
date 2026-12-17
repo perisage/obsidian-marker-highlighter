@@ -1,4 +1,9 @@
 import { resolveMatch } from './keyword';
+import {
+	analyzeMarkdownLines,
+	isMatchHighlightable,
+	lineRegionInfoAt,
+} from './regions';
 import type {
 	CompiledMatcher,
 	MatcherEntry,
@@ -47,14 +52,6 @@ export function parseHeadingLine(line: string): ParsedHeading | null {
 	};
 }
 
-function findFrontmatterEnd(lines: string[]): number {
-	if (!lines.length || !/^---\s*$/.test(lines[0] ?? '')) return -1;
-	for (let i = 1; i < lines.length; i++) {
-		if (/^(---|\.\.\.)\s*$/.test(lines[i] ?? '')) return i;
-	}
-	return -1;
-}
-
 interface ScanMatch {
 	index: number;
 	end: number;
@@ -63,24 +60,22 @@ interface ScanMatch {
 }
 
 // Collects markers from a note, grouped by the nearest preceding Markdown
-// heading. Fenced code blocks and YAML frontmatter are skipped so example
-// snippets do not pollute the tree. Uses the same compiled matcher as the
-// editor/reading-view highlighting, so custom and built-in keywords behave
-// identically.
+// heading. Uses the shared Markdown region rules: frontmatter and comments are
+// always skipped; fenced code blocks and inline code are skipped unless the
+// marker opts into the matching region in `matchRegions`. Uses the same
+// compiled matcher as the editor/reading-view highlighting, so custom and
+// built-in keywords behave identically across all three views.
 export function collectMarkersFromText(
 	text: string | null | undefined,
 	compiled: CompiledMatcher | null | undefined
 ): MarkerTreeScan {
 	const lines = (text || '').split(/\r?\n/);
+	const regions = analyzeMarkdownLines(lines);
 	const groups: MarkerTreeHeadingGroup[] = [];
 	const groupByKey = new Map<string, MarkerTreeHeadingGroup>();
 	const headingOccurrences = new Map<string, number>();
 	let total = 0;
 
-	const frontmatterEnd = findFrontmatterEnd(lines);
-	let inFence = false;
-	let fenceChar = '';
-	let fenceLen = 0;
 	const matchRe =
 		compiled && compiled.regexp
 			? new RegExp(
@@ -100,40 +95,23 @@ export function collectMarkersFromText(
 
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i] ?? '';
+		const lineInfo = lineRegionInfoAt(regions, i);
 
-		if (i <= frontmatterEnd) continue;
-
-		if (inFence) {
-			const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
-			const marker = close?.[1];
-			if (marker && marker[0] === fenceChar && marker.length >= fenceLen) {
-				inFence = false;
-				fenceChar = '';
-				fenceLen = 0;
+		// Headings are only recognized in body text, never inside code blocks,
+		// frontmatter or comments.
+		if (lineInfo.base === 'text') {
+			const heading = parseHeadingLine(line);
+			if (heading) {
+				const occKey = `${heading.level}:${heading.text}`;
+				const ordinal = headingOccurrences.get(occKey) || 0;
+				headingOccurrences.set(occKey, ordinal + 1);
+				currentHeading = {
+					key: `h:${occKey}:${ordinal}`,
+					level: heading.level,
+					text: heading.text,
+					line: i,
+				};
 			}
-			continue;
-		}
-
-		const fenceOpen = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-		const fenceMarker = fenceOpen?.[1];
-		if (fenceMarker) {
-			inFence = true;
-			fenceChar = fenceMarker[0] ?? '';
-			fenceLen = fenceMarker.length;
-			continue;
-		}
-
-		const heading = parseHeadingLine(line);
-		if (heading) {
-			const occKey = `${heading.level}:${heading.text}`;
-			const ordinal = headingOccurrences.get(occKey) || 0;
-			headingOccurrences.set(occKey, ordinal + 1);
-			currentHeading = {
-				key: `h:${occKey}:${ordinal}`,
-				level: heading.level,
-				text: heading.text,
-				line: i,
-			};
 		}
 
 		if (!compiled || !compiled.regexp || !matchRe) continue;
@@ -145,7 +123,10 @@ export function collectMarkersFromText(
 		let m: RegExpExecArray | null;
 		while ((m = re.exec(line)) !== null) {
 			const resolved = resolveMatch(compiled, m);
-			if (resolved) {
+			if (
+				resolved &&
+				isMatchHighlightable(resolved.entry.item, lineInfo, resolved.index)
+			) {
 				matches.push({
 					index: resolved.index,
 					end: resolved.end,

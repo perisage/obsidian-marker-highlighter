@@ -1,4 +1,4 @@
-import { StateEffect, type Range } from '@codemirror/state';
+import { StateEffect, type Range, type Text } from '@codemirror/state';
 import {
 	Decoration,
 	ViewPlugin,
@@ -7,6 +7,13 @@ import {
 	type ViewUpdate,
 } from '@codemirror/view';
 import { resolveMatch } from '../core/keyword';
+import {
+	analyzeMarkdownLines,
+	isMatchHighlightable,
+	lineRegionInfoAt,
+	type DocumentRegions,
+	type LineRegionInfo,
+} from '../core/regions';
 import {
 	buildInlineStyle,
 	normalizeIndicator,
@@ -36,27 +43,61 @@ interface IndicatorVisual {
 }
 
 const ATX_HEADING_RE = /^ {0,3}#{1,6}(?:[ \t]|$)/;
-const FENCE_RE = /^ {0,3}(?:`{3,}|~{3,})/;
+const FENCE_LINE_RE = /^ {0,3}(?:`{3,}|~{3,})/;
 
-function isBoundaryLine(text: string): boolean {
-	return !text.trim() || ATX_HEADING_RE.test(text) || FENCE_RE.test(text);
+// Paragraph scopes stay inside one base region: they never spill into or out
+// of frontmatter and fenced code blocks. Headings are only boundaries in body
+// text, and fence delimiter lines only inside code blocks.
+function isParagraphBoundary(
+	text: string,
+	info: LineRegionInfo | undefined,
+	base: LineRegionInfo['base']
+): boolean {
+	if (!text.trim()) return true;
+	const lineBase = info?.base ?? 'text';
+	if (lineBase !== base) return true;
+	if (base === 'text') return ATX_HEADING_RE.test(text);
+	if (base === 'codeBlock') return FENCE_LINE_RE.test(text);
+	return false;
 }
 
-function paragraphLines(view: EditorView, startLine: number): number[] {
+function paragraphLines(
+	view: EditorView,
+	startLine: number,
+	regions: DocumentRegions
+): number[] {
 	const doc = view.state.doc;
 	const start = doc.line(startLine);
-	if (isBoundaryLine(start.text)) return [startLine];
+	const startInfo = lineRegionInfoAt(regions, startLine - 1);
+	const base = startInfo.base;
+	if (isParagraphBoundary(start.text, startInfo, base)) return [startLine];
 
 	let first = startLine;
 	while (first > 1) {
 		const previous = doc.line(first - 1);
-		if (isBoundaryLine(previous.text)) break;
+		if (
+			isParagraphBoundary(
+				previous.text,
+				lineRegionInfoAt(regions, first - 2),
+				base
+			)
+		) {
+			break;
+		}
 		first--;
 	}
 	let last = startLine;
 	while (last < doc.lines) {
 		const next = doc.line(last + 1);
-		if (isBoundaryLine(next.text)) break;
+		if (
+			isParagraphBoundary(
+				next.text,
+				lineRegionInfoAt(regions, last),
+				base
+			)
+		) {
+			break;
+		}
 		last++;
 	}
 
@@ -76,7 +117,11 @@ function visibleLineNumbers(view: EditorView): number[] {
 	return Array.from(numbers).sort((a, b) => a - b);
 }
 
-function buildDecorations(view: EditorView, compiled: CompiledMatcher): DecorationSet {
+function buildDecorations(
+	view: EditorView,
+	compiled: CompiledMatcher,
+	regions: DocumentRegions
+): DecorationSet {
 	const source = compiled.regexp;
 	if (!source) return Decoration.none;
 	const flags = source.flags.includes('g') ? source.flags : `${source.flags}g`;
@@ -91,6 +136,7 @@ function buildDecorations(view: EditorView, compiled: CompiledMatcher): Decorati
 	for (const lineNumber of visibleLineNumbers(view)) {
 		const line = doc.line(lineNumber);
 		if (!line.text) continue;
+		const lineInfo = lineRegionInfoAt(regions, lineNumber - 1);
 		regexp.lastIndex = 0;
 		let match: RegExpExecArray | null;
 		while ((match = regexp.exec(line.text)) !== null) {
@@ -101,6 +147,9 @@ function buildDecorations(view: EditorView, compiled: CompiledMatcher): Decorati
 			const resolved = resolveMatch(compiled, match);
 			if (!resolved) continue;
 			const item = resolved.entry.item;
+			// Frontmatter and comments are always skipped; code blocks and
+			// inline code are skipped unless this marker opts into the region.
+			if (!isMatchHighlightable(item, lineInfo, resolved.index)) continue;
 			const scope = normalizeScope(item.scope);
 			const indicator = normalizeIndicator(item.indicator);
 			const from = line.from + resolved.index;
@@ -133,9 +182,9 @@ function buildDecorations(view: EditorView, compiled: CompiledMatcher): Decorati
 	}
 
 	// A paragraph scope extends to every contiguous non-blank source line
-	// around the matched line, skipping headings and fenced code boundaries.
+	// around the matched line within the same base region.
 	for (const seed of paragraphSeeds) {
-		for (const n of paragraphLines(view, seed.line)) {
+		for (const n of paragraphLines(view, seed.line, regions)) {
 			if (!paragraphBgLines.has(n)) paragraphBgLines.set(n, seed.item);
 			if (seed.indicator === 'line' && !indicatorLines.has(n)) {
 				indicatorLines.set(n, { item: seed.item, indicator: 'line' });
@@ -187,15 +236,32 @@ export function buildEditorExtension(runtime: HighlightRuntime) {
 		class {
 			compiled: CompiledMatcher;
 			decorations: DecorationSet = Decoration.none;
+			private regionsDoc: Text | null = null;
+			private regions: DocumentRegions = { lines: [] };
 
 			constructor(view: EditorView) {
 				this.compiled = runtime.compiled;
-				this.decorations = buildDecorations(view, this.compiled);
+				this.decorations = this.build(view);
+			}
+
+			private build(view: EditorView): DecorationSet {
+				const doc = view.state.doc;
+				// Region analysis only depends on the document text, so scrolling
+				// and settings refreshes reuse the cached result.
+				if (this.regionsDoc !== doc) {
+					this.regionsDoc = doc;
+					const lines: string[] = new Array<string>(doc.lines);
+					for (let n = 1; n <= doc.lines; n++) {
+						lines[n - 1] = doc.line(n).text;
+					}
+					this.regions = analyzeMarkdownLines(lines);
+				}
+				return buildDecorations(view, this.compiled, this.regions);
 			}
 
 			rebuild(view: EditorView) {
 				this.compiled = runtime.compiled;
-				this.decorations = buildDecorations(view, this.compiled);
+				this.decorations = this.build(view);
 			}
 
 			update(update: ViewUpdate) {

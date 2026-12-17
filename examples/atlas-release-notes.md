@@ -5,6 +5,7 @@ tags:
   - project-atlas
   - release
   - engineering
+review: "FIXME: frontmatter example (always skipped)"
 ---
 
 # Project Atlas — Release 4.2 Working Notes
@@ -80,3 +81,14 @@ NOTE: Screenshots for the updated export dialog should be retaken after the fina
 - [ ] TODO: Hold the go/no-go meeting on Thursday and publish the final release notes draft.
 - [ ] WIP: Finish the staging soak test for the offline cache and record memory usage every six hours.
 - [ ] TEST: Verify the rollback script in a staging environment before the feature freeze takes effect.
+
+## Content Region Checks
+
+Inline code `TODO: inline code example` stays plain by default, and so do comments: <!-- TODO: HTML comment example --> %% TODO: Obsidian comment example %% then the sentence continues with NOTE: a visible marker after the comments.
+
+```md
+TASK: TODO: inside a fenced code block (hidden by default)
+FIXME: also inside the fenced code block (hidden by default)
+```
+
+Enable **Also match inside → Code blocks / Inline code** on a marker in settings to include that region consistently in the editor, Reading view and Marker Tree. Frontmatter (note Properties) and comments are always skipped.

@@ -1,5 +1,10 @@
 import { resolveMatch } from '../core/keyword';
 import {
+	classifyReadingRegion,
+	markerAllowsRegion,
+	matcherUsesRegion,
+} from '../core/regions';
+import {
 	buildInlineStyle,
 	normalizeIndicator,
 	normalizeScope,
@@ -12,8 +17,11 @@ import type {
 	MarkerScope,
 } from '../core/types';
 
+// Elements that are never note content. Rendered code blocks/inline code are
+// handled by the shared region classifier (markers can opt in); rendered
+// frontmatter/Properties are always skipped.
 const SKIP_SELECTOR =
-	'pre, code, script, style, textarea, input, button, a, .math, .MathJax, .frontmatter, .metadata-container, .cc-tag';
+	'script, style, textarea, input, button, a, .math, .MathJax, .cc-tag';
 
 const BLOCK_TAGS = new Set([
 	'P',
@@ -25,6 +33,7 @@ const BLOCK_TAGS = new Set([
 	'H5',
 	'H6',
 	'BLOCKQUOTE',
+	'PRE',
 	'TD',
 	'TH',
 	'DT',
@@ -93,6 +102,8 @@ function wrapTextNode(
 	if (!text || !compiled.test || !compiled.test.test(text)) return;
 	const regexp = compiled.regexp;
 	if (!regexp || !node.parentNode) return;
+	const parentEl = node.parentElement;
+	const region = classifyReadingRegion(parentEl);
 
 	// Use a fresh global regex per text node so lastIndex never leaks.
 	const flags = regexp.flags.includes('g') ? regexp.flags : `${regexp.flags}g`;
@@ -110,6 +121,7 @@ function wrapTextNode(
 		const resolved = resolveMatch(compiled, m);
 		if (!resolved) continue;
 		const item = resolved.entry.item;
+		if (!markerAllowsRegion(item, region)) continue;
 
 		if (item.matchMode === 'line-start') {
 			if (!block) block = findBlockElement(node, root);
@@ -172,6 +184,8 @@ export function decorateReadingView(
 			}
 			const parent = (node as Text).parentElement;
 			if (!parent || parent.closest(SKIP_SELECTOR)) return NodeFilter.FILTER_REJECT;
+			const region = classifyReadingRegion(parent);
+			if (!matcherUsesRegion(compiled, region)) return NodeFilter.FILTER_REJECT;
 			return NodeFilter.FILTER_ACCEPT;
 		},
 	});
