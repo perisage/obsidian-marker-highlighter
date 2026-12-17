@@ -1,4 +1,9 @@
-import type { HighlightStyle } from './types';
+import type {
+	HighlightStyle,
+	MarkerIndicator,
+	MarkerMatchMode,
+	MarkerScope,
+} from './types';
 
 /** Right-sidebar view type for the Marker Tree pane. */
 export const VIEW_TYPE_MARKER_TREE = 'marker-highlighter-tree';
@@ -12,6 +17,24 @@ export const STYLE_PRESETS: readonly HighlightStyle[] = [
 	'rounded',
 	'square',
 	'pill',
+];
+
+export const MARKER_SCOPES: readonly MarkerScope[] = [
+	'keyword',
+	'line',
+	'paragraph',
+];
+
+export const MARKER_MATCH_MODES: readonly MarkerMatchMode[] = [
+	'word',
+	'contains',
+	'line-start',
+];
+
+export const MARKER_INDICATORS: readonly MarkerIndicator[] = [
+	'none',
+	'marker',
+	'line',
 ];
 
 // Styles whose corner radius is user-configurable. Realistic and square keep

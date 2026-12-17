@@ -48,6 +48,89 @@
     border-radius: 0.15em;
 }
 
+/* Scope extras: a translucent tint derived from the marker background is
+   layered behind/around normal keyword tags, plus optional left indicators. */
+.cc-scope-line {
+    background-color: color-mix(in srgb, var(--cc-bg) 22%, transparent);
+    border-radius: 3px;
+}
+
+.cm-line.cc-paragraph-bg {
+    background-color: color-mix(in srgb, var(--cc-bg) 13%, transparent);
+}
+
+/* Short accent pill at the start of the matched line. Absolutely positioned
+   so it stays one text row tall even when the line soft-wraps. */
+.cm-line.cc-indicator-marker {
+    position: relative;
+}
+
+.cm-line.cc-indicator-marker::before {
+    content: '';
+    position: absolute;
+    left: 1px;
+    top: 0.25em;
+    width: 3px;
+    height: 1.1em;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--cc-bg) 82%, var(--text-normal));
+}
+
+/* Thin continuous rule along the full highlighted line or paragraph. */
+.cm-line.cc-indicator-line {
+    position: relative;
+}
+
+.cm-line.cc-indicator-line::before {
+    content: '';
+    position: absolute;
+    left: 1px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background-color: color-mix(in srgb, var(--cc-bg) 82%, var(--text-normal));
+}
+
+.cc-reading-line {
+    background-color: color-mix(in srgb, var(--cc-bg) 20%, transparent);
+    border-radius: 4px;
+}
+
+.cc-reading-paragraph {
+    background-color: color-mix(in srgb, var(--cc-bg) 13%, transparent);
+    border-radius: 6px;
+}
+
+.cc-reading-indicator-marker {
+    position: relative;
+}
+
+.cc-reading-indicator-marker::before {
+    content: '';
+    position: absolute;
+    top: 0.28em;
+    left: -10px;
+    width: 3px;
+    height: 1.1em;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--cc-bg) 82%, var(--text-normal));
+}
+
+.cc-reading-indicator-line {
+    position: relative;
+}
+
+.cc-reading-indicator-line::before {
+    content: '';
+    position: absolute;
+    top: 0.12em;
+    bottom: 0.12em;
+    left: -10px;
+    width: 2px;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--cc-bg) 82%, var(--text-normal));
+}
+
 /* Settings root rendered inside a declarative settings row on Obsidian 1.13+ */
 .cc-settings {
     width: 100%;
@@ -82,15 +165,100 @@
 .cc-settings .cc-setting-card {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 5px;
     box-sizing: border-box;
     width: 100%;
-    margin: 0 0 10px;
-    padding: 12px 14px;
+    margin: 0;
+    padding: 7px 10px;
     border: 1px solid var(--background-modifier-border);
-    border-radius: 10px;
+    border-radius: 8px;
     background-color: var(--background-primary-alt, var(--background-secondary));
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease,
+        box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+/* Custom marker reorder handle and drag feedback */
+.cc-setting-card .cc-card-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 18px;
+    align-self: center;
+    width: 18px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-faint);
+    box-shadow: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+    touch-action: none;
+    opacity: 0.65;
+    transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.cc-setting-card .cc-card-drag-handle:hover {
+    opacity: 1;
+    color: var(--text-muted);
+    background-color: var(--background-modifier-hover);
+}
+
+.cc-setting-card .cc-card-drag-handle:active {
+    cursor: grabbing;
+}
+
+.cc-setting-card .cc-card-drag-handle svg {
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+}
+
+/* Custom marker drag feedback: the real card floats inside the section body
+   following the pointer and a dashed placeholder slides between slots while
+   affected cards FLIP-animate to their new positions. */
+.cc-settings .cc-section-body.is-reordering {
+    position: relative;
+    cursor: grabbing;
+}
+
+.cc-settings .cc-section-body.is-reordering .cc-setting-card:not(.is-floating) {
+    pointer-events: none;
+}
+
+.cc-settings .cc-setting-card.is-floating {
+    border-color: var(--interactive-accent);
+    background-color: var(--background-primary-alt, var(--background-secondary));
+    box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.45),
+        0 3px 8px rgba(0, 0, 0, 0.18);
+    opacity: 0.98;
+    transition: none;
+}
+
+.cc-card-drag-placeholder {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 100%;
+    border: 1px dashed var(--interactive-accent);
+    border-radius: 8px;
+    background-color: color-mix(
+        in srgb,
+        var(--interactive-accent) 7%,
+        transparent
+    );
+    pointer-events: none;
+}
+
+/* While a marker is being dragged, keep the grabbing cursor everywhere and
+   block accidental text selection. */
+body.cc-marker-dragging,
+body.cc-marker-dragging * {
+    cursor: grabbing !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
 }
 
 /* Disabled markers: clearly greyed-out panel so enabled state is obvious */
@@ -122,31 +290,44 @@
     padding: 0;
     font-size: var(--font-ui-smaller);
     font-weight: 500;
-    line-height: 1.3;
+    line-height: 1.2;
     color: var(--text-muted);
 }
 
 /* Row 1: keyword + actions */
 .cc-setting-card .cc-keyword-row {
     display: flex;
-    align-items: flex-end;
-    gap: 10px;
+    align-items: center;
+    gap: 6px;
 }
 
 .cc-setting-card .cc-keyword-field {
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
-    flex-direction: column;
-    gap: 5px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
+}
+
+.cc-setting-card .cc-keyword-field .cc-field-label {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.cc-setting-card .cc-keyword-field .cc-text-input {
+    flex: 1 1 120px;
+    width: auto;
+    min-width: 0;
 }
 
 .cc-setting-card .cc-text-input {
     width: 100%;
-    height: 32px;
-    padding: 0 9px;
+    height: 28px;
+    padding: 0 8px;
     border: 1px solid var(--background-modifier-border);
-    border-radius: 6px;
+    border-radius: 5px;
     background-color: var(--background-modifier-form-field);
     color: var(--text-normal);
     font-size: var(--font-ui-small);
@@ -166,10 +347,10 @@
 
 .cc-setting-card .cc-keyword-error {
     display: none;
-    margin-top: -4px;
+    margin-top: -2px;
     color: var(--text-error, #e03131);
     font-size: var(--font-ui-smaller);
-    line-height: 1.4;
+    line-height: 1.35;
 }
 
 .cc-setting-card .cc-keyword-error.is-visible {
@@ -181,14 +362,14 @@
     display: none;
     align-items: flex-start;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: 6px;
+    padding: 6px 8px;
     border: 1px solid color-mix(in srgb, var(--text-warning, #e5a00d) 45%, transparent);
-    border-radius: 8px;
+    border-radius: 6px;
     background-color: color-mix(in srgb, var(--text-warning, #e5a00d) 10%, transparent);
     color: var(--text-normal);
     font-size: var(--font-ui-smaller);
-    line-height: 1.45;
+    line-height: 1.4;
 }
 
 .cc-setting-card .cc-keyword-warning.is-visible {
@@ -224,10 +405,10 @@
 }
 
 .cc-setting-card .cc-warning-btn {
-    height: 26px;
-    padding: 0 9px;
+    height: 24px;
+    padding: 0 8px;
     border: 1px solid var(--background-modifier-border);
-    border-radius: 6px;
+    border-radius: 5px;
     background-color: var(--background-modifier-form-field);
     color: var(--text-normal);
     font-size: var(--font-ui-smaller);
@@ -254,17 +435,17 @@
 .cc-setting-card .cc-card-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
-    height: 32px;
+    gap: 3px;
+    height: 28px;
     flex: 0 0 auto;
 }
 
 /* Custom switch */
 .cc-setting-card .cc-switch {
     position: relative;
-    width: 38px;
-    height: 22px;
-    margin: 0 4px 0 0;
+    width: 34px;
+    height: 20px;
+    margin: 0 3px 0 0;
     padding: 0;
     border: none;
     border-radius: 999px;
@@ -282,8 +463,8 @@
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
     background-color: #ffffff;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
@@ -291,18 +472,18 @@
 }
 
 .cc-setting-card .cc-switch.is-enabled .cc-switch-thumb {
-    transform: translateX(16px);
+    transform: translateX(14px);
 }
 
 .cc-setting-card .cc-icon-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
     padding: 0;
     border: none;
-    border-radius: 6px;
+    border-radius: 5px;
     background: transparent;
     color: var(--text-muted);
     box-shadow: none;
@@ -315,19 +496,19 @@
 }
 
 .cc-setting-card .cc-icon-btn svg {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
 }
 
 .cc-setting-card .cc-card-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    height: 30px;
-    padding: 0 10px;
+    gap: 4px;
+    height: 26px;
+    padding: 0 8px;
     border: 1px solid var(--background-modifier-border);
-    border-radius: 6px;
+    border-radius: 5px;
     background-color: var(--background-modifier-form-field);
     color: var(--text-normal);
     font-size: var(--font-ui-smaller);
@@ -369,8 +550,8 @@
 }
 
 .cc-setting-card .cc-card-btn-icon svg {
-    width: 13px;
-    height: 13px;
+    width: 12px;
+    height: 12px;
 }
 
 .cc-setting-card .cc-switch:disabled {
@@ -378,22 +559,40 @@
     cursor: not-allowed;
 }
 
-/* Row 2: style / radius / background / border grid */
+/* Controls grid: 4 fields on the first row, 3 on the second (12-col spans
+   fill both rows evenly) with a clear label-above-control rhythm. */
 .cc-setting-card .cc-controls-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.85fr) minmax(0, 1fr) minmax(0, 1.35fr);
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 10px 12px;
     align-items: start;
-    padding-top: 10px;
+    padding-top: 8px;
     border-top: 1px solid var(--background-modifier-border);
+}
+
+.cc-setting-card .cc-controls-grid > .cc-field {
+    grid-column: span 3;
+}
+
+.cc-setting-card .cc-controls-grid > .cc-field:nth-child(n + 5) {
+    grid-column: span 4;
 }
 
 .cc-setting-card .cc-field {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    align-items: flex-start;
+    gap: 4px;
     min-width: 0;
+}
+
+.cc-setting-card .cc-field > .cc-field-label {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* Whole controls area is visually and functionally disabled when the
@@ -413,25 +612,67 @@
     cursor: not-allowed;
 }
 
-.cc-setting-card .cc-style-select {
+/* Self-contained selects: never rely on Obsidian's .dropdown text alignment
+   (which can be end-aligned and push the value away from its label). */
+.cc-setting-card .cc-style-select,
+.cc-setting-card .cc-field-select {
+    -webkit-appearance: none;
+    appearance: none;
+    box-sizing: border-box;
     width: 100%;
-    height: 30px;
-    min-height: 30px;
+    max-width: 100%;
+    height: 28px;
+    min-height: 28px;
+    margin: 0;
     padding: 0 24px 0 8px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 5px;
+    background-color: var(--background-modifier-form-field);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23888888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    background-size: 11px 11px;
+    box-shadow: none;
+    color: var(--text-normal);
+    font-family: inherit;
     font-size: var(--font-ui-small);
+    line-height: 26px;
+    text-align: left;
+    text-align-last: left;
+    cursor: pointer;
+}
+
+.cc-setting-card .cc-style-select:hover,
+.cc-setting-card .cc-field-select:hover {
+    border-color: var(--background-modifier-border-hover, var(--text-faint));
+    background-color: var(--background-modifier-form-field);
+}
+
+.cc-setting-card .cc-style-select:focus-visible,
+.cc-setting-card .cc-field-select:focus-visible {
+    border-color: var(--interactive-accent);
+    box-shadow: 0 0 0 1px var(--interactive-accent);
+    outline: none;
+}
+
+.cc-setting-card .cc-style-select:disabled,
+.cc-setting-card .cc-field-select:disabled {
+    background-color: var(--background-modifier-form-field);
+    color: var(--text-muted);
+    cursor: not-allowed;
 }
 
 /* Number input with unit */
 .cc-setting-card .cc-number-group {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
     box-sizing: border-box;
-    height: 30px;
+    height: 26px;
     max-width: 100%;
-    padding: 0 3px 0 2px;
+    padding: 0 2px 0 2px;
     border: 1px solid var(--background-modifier-border);
-    border-radius: 6px;
+    border-radius: 5px;
     background-color: var(--background-modifier-form-field);
 }
 
@@ -441,7 +682,7 @@
 }
 
 .cc-setting-card .cc-number-group .cc-number-input {
-    width: 48px;
+    width: 42px;
     height: 100%;
     margin: 0;
     padding: 0 2px;
@@ -467,7 +708,7 @@
 }
 
 .cc-setting-card .cc-unit {
-    font-size: var(--font-ui-smaller);
+    font-size: 10px;
     color: var(--text-muted);
     flex: 0 0 auto;
 }
@@ -490,8 +731,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 11px;
+    width: 16px;
+    height: 9px;
     min-width: 0;
     min-height: 0;
     margin: 0;
@@ -525,8 +766,8 @@
 }
 
 .cc-setting-card .cc-step-btn svg {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     stroke-width: 2.4;
 }
 
@@ -543,15 +784,16 @@
 .cc-setting-card .cc-border-control {
     display: flex;
     align-items: center;
-    gap: 7px;
-    min-height: 30px;
+    gap: 5px;
+    min-height: 26px;
     min-width: 0;
+    max-width: 100%;
 }
 
 .cc-setting-card .cc-color-swatch {
     flex: 0 0 auto;
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     padding: 0;
     border: 2px solid var(--background-modifier-border);
     border-radius: 50%;
@@ -586,7 +828,7 @@
 }
 
 .cc-setting-card .cc-border-control .cc-number-input {
-    width: 34px;
+    width: 28px;
 }
 
 /* Color picker popover (rendered inside the field, below the control) */
@@ -609,7 +851,7 @@
 
 /* Right-align the popover for the rightmost (Border) field so it never
    spills past the settings pane edge. */
-.cc-setting-card .cc-field:last-child .cc-color-popover {
+.cc-setting-card .cc-field.cc-border-field .cc-color-popover {
     left: auto;
     right: 0;
 }
@@ -693,9 +935,19 @@
     pointer-events: none;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
     .cc-setting-card .cc-controls-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cc-setting-card .cc-controls-grid > .cc-field,
+    .cc-setting-card .cc-controls-grid > .cc-field:nth-child(n + 5) {
+        grid-column: auto;
+    }
+
+    .cc-setting-card .cc-color-control,
+    .cc-setting-card .cc-border-control {
+        flex-wrap: wrap;
     }
 }
 
@@ -1083,12 +1335,12 @@
 .cc-settings .cc-section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    margin-top: 18px;
+    gap: 8px;
+    margin-top: 14px;
 }
 
 .cc-settings .cc-section + .cc-section {
-    padding-top: 16px;
+    padding-top: 12px;
     border-top: 1px solid var(--background-modifier-border);
 }
 
@@ -1159,7 +1411,7 @@
 .cc-settings .cc-section-body {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 6px;
 }
 
 .cc-settings .cc-section-title-row {
@@ -1203,8 +1455,8 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 30px;
-    padding: 0 11px;
+    height: 28px;
+    padding: 0 10px;
     border: 1px solid var(--background-modifier-border);
     border-radius: 6px;
     background-color: var(--background-modifier-form-field);
@@ -1248,9 +1500,9 @@
 }
 
 .cc-settings .cc-section-empty {
-    padding: 14px 12px;
+    padding: 10px 12px;
     border: 1px dashed var(--background-modifier-border);
-    border-radius: 10px;
+    border-radius: 8px;
     color: var(--text-muted);
     font-size: var(--font-ui-smaller);
     text-align: center;
@@ -1259,7 +1511,7 @@
 /* Section order: custom (top) then presets; separation comes from
    .cc-section + .cc-section so it works regardless of order. */
 .cc-settings .cc-section:first-of-type {
-    margin-top: 12px;
+    margin-top: 10px;
 }
 
 /* Locked preset cards: readable read-only appearance */

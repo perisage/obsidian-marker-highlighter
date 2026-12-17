@@ -10,9 +10,14 @@ import {
 	moveTypeKey,
 } from '../src/core/grouping';
 import {
+	applyCustomMarkerOrder,
+	moveCustomMarker,
+} from '../src/core/order';
+import {
 	buildMatcher,
 	keywordNeedsSymbolWarning,
 	normalizeKeyword,
+	resolveMatch,
 	validateMarkerKeyword,
 } from '../src/core/keyword';
 import {
@@ -26,7 +31,10 @@ import {
 	clampBorderWidth,
 	clampRadius,
 	contrastText,
+	normalizeIndicator,
 	normalizeItem,
+	normalizeMatchMode,
+	normalizeScope,
 	normalizeStyle,
 } from '../src/core/style';
 import type { MarkerItem } from '../src/core/types';
@@ -35,7 +43,10 @@ function matches(compiled: ReturnType<typeof buildMatcher>, text: string): strin
 	const regexp = compiled.regexp;
 	if (!regexp) return [];
 	const re = new RegExp(regexp.source, regexp.flags);
-	return Array.from(text.matchAll(re), (m) => m[0]);
+	return Array.from(
+		text.matchAll(re),
+		(m) => resolveMatch(compiled, m)?.matched ?? m[0]
+	);
 }
 
 function customItem(overrides: Partial<MarkerItem>): MarkerItem {
@@ -121,6 +132,84 @@ describe('custom keyword matcher', () => {
 		expect(matches(matcher, 'xxNOTE!')).toEqual([]);
 		expect(matches(matcher, 'foo @PERI bar')).toEqual(['@PERI']);
 		expect(matches(matcher, 'foo@PERIbar')).toEqual([]);
+	});
+});
+
+describe('enhanced matching modes and scopes', () => {
+	it('matches substrings in contains mode', () => {
+		const matcher = buildMatcher({
+			items: [customItem({ keyword: 'TODO', matchMode: 'contains' })],
+		});
+		expect(matches(matcher, 'MYTODO_LIST and todo')).toEqual(['TODO', 'todo']);
+		expect(matches(matcher, 'no match here')).toEqual([]);
+	});
+
+	it('matches only at the start of a line (allowing indentation)', () => {
+		const matcher = buildMatcher({
+			items: [customItem({ keyword: 'TODO:', matchMode: 'line-start' })],
+		});
+		expect(matches(matcher, 'TODO: first')).toEqual(['TODO:']);
+		expect(matches(matcher, '  \tTODO: indented')).toEqual(['TODO:']);
+		expect(matches(matcher, 'task TODO: middle')).toEqual([]);
+		expect(matches(matcher, '- TODO: list item')).toEqual([]);
+		expect(matches(matcher, 'MYTODO: prefix')).toEqual([]);
+
+		const regexp = matcher.regexp;
+		if (!regexp) throw new Error('expected a compiled matcher');
+		const re = new RegExp(regexp.source, regexp.flags);
+		const match = re.exec('  TODO: indented');
+		if (!match) throw new Error('expected a line-start match');
+		const resolved = resolveMatch(matcher, match);
+		expect(resolved?.index).toBe(2);
+		expect(resolved?.end).toBe(7);
+		expect(resolved?.matched).toBe('TODO:');
+	});
+
+	it('keeps default word matching for legacy items without new fields', () => {
+		const item = normalizeItem({ keyword: 'TODO:' });
+		expect(item.scope).toBe('keyword');
+		expect(item.matchMode).toBe('word');
+		expect(item.indicator).toBe('none');
+		const matcher = buildMatcher({ items: [item] });
+		expect(matches(matcher, 'TODO: start')).toEqual(['TODO:']);
+		expect(matches(matcher, 'MYTODO: x')).toEqual([]);
+	});
+
+	it('normalizes scope, match mode and indicator with safe fallbacks', () => {
+		const parsed = normalizeItem({
+			keyword: 'TODO:',
+			scope: 'paragraph',
+			matchMode: 'line-start',
+			indicator: 'line',
+		});
+		expect(parsed.scope).toBe('paragraph');
+		expect(parsed.matchMode).toBe('line-start');
+		expect(parsed.indicator).toBe('line');
+		expect(normalizeScope('weird')).toBe('keyword');
+		expect(normalizeMatchMode(undefined)).toBe('word');
+		expect(normalizeIndicator('weird')).toBe('none');
+	});
+
+	it('collects line-start markers using the keyword position, not indentation', () => {
+		const matcher = buildMatcher({
+			items: [
+				customItem({
+					keyword: 'TODO:',
+					matchMode: 'line-start',
+					scope: 'paragraph',
+					indicator: 'marker',
+				}),
+			],
+		});
+		const tree = collectMarkersFromText('  TODO: indented task\n', matcher);
+		expect(tree.total).toBe(1);
+		const item = tree.groups[0]?.items[0];
+		expect(item).toMatchObject({
+			line: 0,
+			ch: 2,
+			matched: 'TODO:',
+			rest: 'indented task',
+		});
 	});
 });
 
@@ -375,5 +464,36 @@ describe('marker keyword validation', () => {
 		expect(validateMarkerKeyword('SHIP2:', items)).toBeNull();
 		expect(validateMarkerKeyword('ship:', items, items[1])).toBeNull();
 		expect(validateMarkerKeyword('todo:', items, items[1])).toBe('duplicate');
+	});
+});
+
+describe('custom marker ordering', () => {
+	it('moves custom markers before or after another while preserving preset slots', () => {
+		const a = customItem({ keyword: 'A:' });
+		const b = customItem({ keyword: 'B:' });
+		const c = customItem({ keyword: 'C:' });
+		const preset = { ...customItem({ keyword: 'TODO:' }), preset: true };
+		const items = [a, preset, b, c];
+		expect(moveCustomMarker(items, c, a, true)).toBe(true);
+		expect(items).toEqual([c, preset, a, b]);
+		expect(moveCustomMarker(items, c, b, false)).toBe(true);
+		expect(items).toEqual([a, preset, b, c]);
+		expect(moveCustomMarker(items, a, a, true)).toBe(false);
+		expect(moveCustomMarker(items, preset, a, true)).toBe(false);
+		expect(moveCustomMarker(items, b, b, false)).toBe(false);
+		expect(items).toEqual([a, preset, b, c]);
+	});
+
+	it('applies a complete custom order while preserving preset slots', () => {
+		const a = customItem({ keyword: 'A:' });
+		const b = customItem({ keyword: 'B:' });
+		const c = customItem({ keyword: 'C:' });
+		const preset = { ...customItem({ keyword: 'TODO:' }), preset: true };
+		const items = [a, preset, b, c];
+		expect(applyCustomMarkerOrder(items, [c, a, b])).toBe(true);
+		expect(items).toEqual([c, preset, a, b]);
+		expect(applyCustomMarkerOrder(items, [c, a, b])).toBe(false);
+		expect(applyCustomMarkerOrder(items, [c, preset, b])).toBe(false);
+		expect(applyCustomMarkerOrder(items, [c, b])).toBe(false);
 	});
 });

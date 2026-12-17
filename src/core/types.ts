@@ -1,5 +1,18 @@
 export type HighlightStyle = 'realistic' | 'rounded' | 'square' | 'pill';
 
+/** How much of a line/paragraph a marker tints in addition to its keyword. */
+export type MarkerScope = 'keyword' | 'line' | 'paragraph';
+
+/** How a marker keyword is matched against note text. */
+export type MarkerMatchMode = 'word' | 'contains' | 'line-start';
+
+/**
+ * Optional left indicator for lines containing the marker.
+ * - `marker`: a short accent bar at the start of the matched line
+ * - `line`: a continuous thin left border along the highlighted area
+ */
+export type MarkerIndicator = 'none' | 'marker' | 'line';
+
 export type MarkerTreeMode = 'heading' | 'type';
 
 /** A single marker entry as persisted in data.json. */
@@ -10,6 +23,9 @@ export interface MarkerItem {
 	borderWidth: number;
 	style: HighlightStyle;
 	radius: number;
+	scope: MarkerScope;
+	matchMode: MarkerMatchMode;
+	indicator: MarkerIndicator;
 	enabled: boolean;
 	preset: boolean;
 	ignoreKeywordWarning: boolean;

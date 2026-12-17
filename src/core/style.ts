@@ -1,16 +1,46 @@
 import {
 	DEFAULT_RADIUS,
+	MARKER_INDICATORS,
+	MARKER_MATCH_MODES,
+	MARKER_SCOPES,
 	MAX_RADIUS,
 	MIN_RADIUS,
 	STYLES_WITH_RADIUS,
 	STYLE_PRESETS,
 } from './constants';
-import type { HighlightStyle, MarkerItem } from './types';
+import type {
+	HighlightStyle,
+	MarkerIndicator,
+	MarkerItem,
+	MarkerMatchMode,
+	MarkerScope,
+} from './types';
 
 export function normalizeStyle(style: unknown): HighlightStyle {
 	return typeof style === 'string' && (STYLE_PRESETS as readonly string[]).includes(style)
 		? (style as HighlightStyle)
 		: 'realistic';
+}
+
+export function normalizeScope(value: unknown): MarkerScope {
+	return typeof value === 'string' &&
+		(MARKER_SCOPES as readonly string[]).includes(value)
+		? (value as MarkerScope)
+		: 'keyword';
+}
+
+export function normalizeMatchMode(value: unknown): MarkerMatchMode {
+	return typeof value === 'string' &&
+		(MARKER_MATCH_MODES as readonly string[]).includes(value)
+		? (value as MarkerMatchMode)
+		: 'word';
+}
+
+export function normalizeIndicator(value: unknown): MarkerIndicator {
+	return typeof value === 'string' &&
+		(MARKER_INDICATORS as readonly string[]).includes(value)
+		? (value as MarkerIndicator)
+		: 'none';
 }
 
 export function clampBorderWidth(value: unknown): number {
@@ -47,6 +77,9 @@ export function normalizeItem(raw: unknown): MarkerItem {
 		borderWidth: clampBorderWidth(item.borderWidth),
 		style,
 		radius: clampRadius(item.radius, defaultRadiusFor(style)),
+		scope: normalizeScope(item.scope),
+		matchMode: normalizeMatchMode(item.matchMode),
+		indicator: normalizeIndicator(item.indicator),
 		enabled: item.enabled !== false,
 		preset: item.preset === true,
 		ignoreKeywordWarning: item.ignoreKeywordWarning === true,

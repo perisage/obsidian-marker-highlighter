@@ -1,4 +1,4 @@
-import { resolveEntry } from './keyword';
+import { resolveMatch } from './keyword';
 import type {
 	CompiledMatcher,
 	MatcherEntry,
@@ -144,13 +144,13 @@ export function collectMarkersFromText(
 		const matches: ScanMatch[] = [];
 		let m: RegExpExecArray | null;
 		while ((m = re.exec(line)) !== null) {
-			const entry = resolveEntry(compiled, m);
-			if (entry) {
+			const resolved = resolveMatch(compiled, m);
+			if (resolved) {
 				matches.push({
-					index: m.index,
-					end: re.lastIndex,
-					matched: m[0],
-					entry,
+					index: resolved.index,
+					end: resolved.end,
+					matched: resolved.matched,
+					entry: resolved.entry,
 				});
 			}
 			if (m[0] === '') re.lastIndex++;

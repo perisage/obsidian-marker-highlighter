@@ -13,8 +13,10 @@ Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` 
 ## Features
 
 - **Works everywhere** — highlights markers in Live Preview, Source mode and Reading view.
-- **Customizable markers** — each marker has its own keyword, background color, border color/width (0–8 px), style preset (`Realistic`, `Rounded`, `Pill`, `Square`) and corner radius where applicable, plus an enable switch and delete button.
-- **Literal, case-insensitive matching** — `TODO:` matches `TODO:`, `todo:` and `Todo:`, but not `MYTODO:` or `TODO_LIST`. Keywords are matched exactly as configured; no colon is added automatically.
+- **Customizable markers** — each marker has its own keyword, background color, border color/width (0–8 px), style preset (`Realistic`, `Rounded`, `Pill`, `Square`) and corner radius where applicable, plus an enable switch and delete button. Custom markers can be dragged into your preferred order in settings.
+- **Highlight area & left indicators** — each marker can highlight only its keyword, the whole line, or the enclosing paragraph. Optionally add a short **line-start bar** (one text row tall, even when the line wraps) or a continuous **left border** along the highlighted area.
+- **Flexible matching** — default whole-word matching behaves exactly as before; optionally switch a marker to **Contains** (substring) or **Line start only** (keyword at the beginning of a line, allowing indentation).
+- **Literal, case-insensitive matching** — in the default **Whole word** mode, `TODO:` matches `TODO:`, `todo:` and `Todo:`, but not `MYTODO:` or `TODO_LIST`. Keywords are matched exactly as configured; no colon is added automatically.
 - **40-color palette** — background and border pickers include 40 preset colors plus a custom color picker, with readable text contrast chosen automatically.
 - **Built-in presets** — eleven ready-made markers (see below), locked against accidental edits. Click **Edit Presets** to unlock per-preset **Edit** buttons; each preset is then edited and saved individually. **Reset to Defaults** asks for confirmation before restoring them while keeping your custom markers.
 - **Marker Tree sidebar** — lists all markers in the current note, grouped either by Markdown heading or by marker type. Click any item to jump to that line. In type mode, drag type groups to reorder them. Code blocks and YAML frontmatter are skipped, and the view updates live as you edit.
@@ -73,7 +75,8 @@ Open **Settings → Community plugins → Browse**, search for **Marker Highligh
 
 ## Usage
 
-- Open **Settings → Marker Highlighter** to add, edit, enable or remove markers. Custom markers and built-in presets are shown in separate collapsible sections; use **Add Marker** to create a new custom marker, then click **Save**. Click **Edit** to modify a saved marker.
+- Open **Settings → Marker Highlighter** to add, edit, enable or remove markers. Custom markers and built-in presets are shown in separate collapsible sections; use **Add Marker** to create a new custom marker, then click **Save**. Click **Edit** to modify a saved marker. Drag the grip handle on a saved custom marker card to reorder custom markers.
+- In a marker’s **Highlight area** field choose `Keyword only`, `Whole line` or `Whole paragraph`; in **Match rule** choose `Whole word`, `Contains` or `Line start only`; and in **Left indicator** choose `Line-start bar` (a short bar at the matched line start) or `Left border` (a thin continuous border along the highlighted area). The keyword itself keeps its own colored tag in every scope.
 - If a keyword ends with a letter or number instead of a colon or other symbol, the editor warns that it will also match that bare text in prose. Click **Add Colon** to append `:`, or **Ignore** to keep it as-is.
 - Open the **Marker Tree** view from its ribbon icon or the **Open marker tree** command. Switch between grouping by heading and grouping by marker type from the view toolbar.
 - If one keyword is a prefix of another, the longer keyword takes precedence.

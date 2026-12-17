@@ -77,29 +77,65 @@ export function buildMatcher(settings?: { items?: unknown } | null): CompiledMat
 	// when that edge of the keyword is an ASCII word character, so "MYTODO:",
 	// "TODO_LIST" and "mytodo:" do not trigger while "TODO:" and custom
 	// "TODO" behave exactly as typed.
+	//
+	// Enhanced match modes build on top of that default:
+	// - contains: literal substring matching with no boundary guards.
+	// - line-start: keyword must start the line, after optional leading spaces
+	//   or tabs (right-hand boundary guard still applies).
 	const WORD_CHAR_RE = /[A-Za-z0-9_]/;
 	const alternatives = entries
-		.map(({ core }) => {
-			const left = WORD_CHAR_RE.test(core[0] ?? '') ? '\\b' : '';
+		.map(({ core, item }) => {
+			const escaped = escapeRegExp(core);
 			const right = WORD_CHAR_RE.test(core[core.length - 1] ?? '') ? '\\b' : '';
-			return `${left}(${escapeRegExp(core)})${right}`;
+			if (item.matchMode === 'contains') return `(${escaped})`;
+			if (item.matchMode === 'line-start') {
+				return `(?:^[ \\t]*)(${escaped})${right}`;
+			}
+			const left = WORD_CHAR_RE.test(core[0] ?? '') ? '\\b' : '';
+			return `${left}(${escaped})${right}`;
 		})
 		.join('|');
 	return {
-		regexp: new RegExp(alternatives, 'gi'),
-		test: new RegExp(alternatives, 'i'),
+		regexp: new RegExp(alternatives, 'gim'),
+		test: new RegExp(alternatives, 'im'),
 		entries,
 	};
+}
+
+export interface ResolvedMatch {
+	entry: MatcherEntry;
+	/** Character index where the keyword itself starts (without indent). */
+	index: number;
+	/** Character index right after the keyword itself. */
+	end: number;
+	/** The matched keyword text exactly as it appears in the note. */
+	matched: string;
+}
+
+export function resolveMatch(
+	compiled: CompiledMatcher,
+	match: RegExpExecArray
+): ResolvedMatch | null {
+	for (let i = 1; i < match.length; i++) {
+		const matched = match[i];
+		if (matched !== undefined) {
+			const entry = compiled.entries[i - 1];
+			if (!entry) return null;
+			const end = match.index + match[0].length;
+			return {
+				entry,
+				index: end - matched.length,
+				end,
+				matched,
+			};
+		}
+	}
+	return null;
 }
 
 export function resolveEntry(
 	compiled: CompiledMatcher,
 	match: RegExpExecArray
 ): MatcherEntry | null {
-	for (let i = 1; i < match.length; i++) {
-		if (match[i] !== undefined) {
-			return compiled.entries[i - 1] ?? null;
-		}
-	}
-	return null;
+	return resolveMatch(compiled, match)?.entry ?? null;
 }

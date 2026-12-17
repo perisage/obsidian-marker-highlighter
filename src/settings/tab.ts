@@ -12,11 +12,15 @@ import {
 	normalizeKeyword,
 	validateMarkerKeyword,
 } from '../core/keyword';
+import { applyCustomMarkerOrder } from '../core/order';
 import { resetBuiltinPresets } from '../core/presets';
 import {
 	clampBorderWidth,
 	clampRadius,
 	defaultRadiusFor,
+	normalizeIndicator,
+	normalizeMatchMode,
+	normalizeScope,
 	normalizeStyle,
 	supportsCustomRadius,
 } from '../core/style';
@@ -80,6 +84,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 	// therefore not persisted in settings.items.
 	private editDrafts = new Map<MarkerItem, MarkerItem>();
 	private pendingDraft: MarkerItem | null = null;
+	private cancelActiveDrag: (() => void) | null = null;
 	// Collapsible section state (custom first, presets second).
 	private collapsedSections: Record<SectionKey, boolean> = {
 		custom: false,
@@ -95,8 +100,19 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		return [
 			{
 				name: 'Marker Highlighter',
-				desc: 'Highlight keywords in notes without changing the text. Each marker has its own keyword, background color, border and style preset.',
-				aliases: ['Custom markers', 'Built-in presets', 'Marker Tree', 'Highlight keywords'],
+				desc: 'Highlight keywords in notes without changing the text. Each marker has its own keyword, background color, border, style preset, highlight area, match rule and left indicator.',
+				aliases: [
+					'Custom markers',
+					'Built-in presets',
+					'Marker Tree',
+					'Highlight keywords',
+					'Highlight area',
+					'Match rule',
+					'Left indicator',
+					'Highlight scope',
+					'Match mode',
+					'Line background',
+				],
 				render: (setting) => {
 					const root = setting.settingEl;
 					root.classList.remove('setting-item');
@@ -119,6 +135,8 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 	}
 
 	private renderSettings(root: HTMLElement): void {
+		this.cancelActiveDrag?.();
+		this.cancelActiveDrag = null;
 		this.closeColorPopover();
 		this.settingsRoot = root;
 		root.empty();
@@ -128,7 +146,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		const headerRow = containerEl.createDiv({ cls: 'cc-settings-header' });
 		headerRow.createEl('p', {
 			cls: 'setting-item-description',
-			text: 'Highlight keywords in notes without changing the text. Each marker has its own keyword, background color, border and style preset.',
+			text: 'Highlight keywords in notes without changing the text. Each marker has its own keyword, background color, border, style preset, highlight area, match rule and left indicator.',
 		});
 		const loadedVersion =
 			this.plugin && this.plugin.manifest ? this.plugin.manifest.version : '';
@@ -196,7 +214,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			'custom',
 			'Custom markers',
 			customEntries.length + (this.pendingDraft ? 1 : 0),
-			'Your own markers. Use Add Marker to create one at the top; click Edit on a saved marker to change its configuration.'
+			'Your own markers. Use Add Marker to create one at the top; drag the handle to reorder them; click Edit on a saved marker to change its configuration.'
 		);
 		const addBtn = custom.actions.createEl('button', {
 			cls: 'cc-section-btn is-cta',
@@ -310,12 +328,275 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 	}
 
 	hide(): void {
+		this.cancelActiveDrag?.();
+		this.cancelActiveDrag = null;
 		this.closeColorPopover();
 		this.presetsUnlocked = false;
 		this.settingsRoot = null;
 		// Closing the settings tab discards unsaved edits and drafts.
 		this.editDrafts.clear();
 		this.pendingDraft = null;
+	}
+
+	private savedCustomCards(container: HTMLElement): HTMLElement[] {
+		return Array.from(container.children).filter(
+			(child): child is HTMLElement =>
+				child.classList.contains('cc-setting-card') &&
+				!child.hasAttribute('data-draft')
+		);
+	}
+
+	private attachCustomDrag(card: HTMLElement, handle: HTMLElement): void {
+		const beginDrag = (startY: number, pointerId: number | null): void => {
+			const container = card.parentElement;
+			if (!container) return;
+			this.cancelActiveDrag?.();
+			this.cancelActiveDrag = null;
+
+			const initialRect = card.getBoundingClientRect();
+			const grabOffsetY = startY - initialRect.top;
+			const initialCards = this.savedCustomCards(container);
+			const initialIndex = initialCards.indexOf(card);
+			const others = initialCards.filter((el) => el !== card);
+			const usePointerCapture = pointerId !== null;
+			const originalStyle = card.getAttribute('style');
+			let dragging = false;
+			let finished = false;
+			let placeholder: HTMLElement | null = null;
+			let dropIndex = initialIndex;
+			let currentIndex = initialIndex;
+
+			const setImportant = (
+				el: HTMLElement,
+				name: string,
+				value: string
+			): void => {
+				el.style.setProperty(name, value, 'important');
+			};
+
+			const cancelAnimations = (el: HTMLElement): void => {
+				if (typeof el.getAnimations !== 'function') return;
+				for (const animation of el.getAnimations()) animation.cancel();
+			};
+
+			// Compare the floating card's center against the remaining cards'
+			// layout boxes (offsetTop ignores running FLIP transforms, so
+			// mid-animation shifts cannot feed back into the target slot).
+			const computeDropIndex = (pointerY: number): number => {
+				const containerTop = container.getBoundingClientRect().top;
+				const cardCenter =
+					pointerY -
+					grabOffsetY +
+					initialRect.height / 2 -
+					containerTop;
+				let index = 0;
+				for (const el of others) {
+					const center = el.offsetTop + el.offsetHeight / 2;
+					if (center < cardCenter) index++;
+				}
+				return index;
+			};
+
+			// Move the dashed slot to the new insertion point and FLIP-slide
+			// every affected card (and the slot itself) from its old visual
+			// position to its new layout position.
+			const movePlaceholder = (index: number): void => {
+				if (!placeholder || index === currentIndex) return;
+				const target = placeholder;
+				const animated: HTMLElement[] = [...others, target];
+				const oldTops = new Map<HTMLElement, number>();
+				for (const el of animated) {
+					oldTops.set(el, el.getBoundingClientRect().top);
+				}
+				for (const el of animated) cancelAnimations(el);
+				container.insertBefore(target, others[index] ?? null);
+				currentIndex = index;
+				for (const el of animated) {
+					const oldTop = oldTops.get(el);
+					if (oldTop === undefined) continue;
+					const delta = oldTop - el.getBoundingClientRect().top;
+					if (Math.abs(delta) < 0.5 || typeof el.animate !== 'function') {
+						continue;
+					}
+					el.animate(
+						[
+							{ transform: `translateY(${delta}px)` },
+							{ transform: 'translateY(0)' },
+						],
+						{
+							duration: 170,
+							easing: 'cubic-bezier(0.2, 0, 0, 1)',
+						}
+					);
+				}
+			};
+
+			const startDragging = (): void => {
+				const containerRect = container.getBoundingClientRect();
+				container.addClass('is-reordering');
+				document.body.classList.add('cc-marker-dragging');
+
+				placeholder = createDiv({ cls: 'cc-card-drag-placeholder' });
+				placeholder.style.height = `${initialRect.height}px`;
+				container.insertBefore(placeholder, card);
+
+				// Float the real card element itself (no clone, no body-level
+				// overlay) so it always renders in the same DOM it came from and
+				// tracks the pointer on every mousemove.
+				card.addClass('is-floating');
+				setImportant(card, 'position', 'absolute');
+				setImportant(
+					card,
+					'left',
+					`${initialRect.left - containerRect.left}px`
+				);
+				setImportant(
+					card,
+					'top',
+					`${initialRect.top - containerRect.top}px`
+				);
+				setImportant(card, 'width', `${initialRect.width}px`);
+				setImportant(card, 'margin', '0');
+				setImportant(card, 'z-index', '1000');
+				setImportant(card, 'pointer-events', 'none');
+				setImportant(card, 'transition', 'none');
+				setImportant(card, 'will-change', 'transform');
+			};
+
+			const handleMove = (clientY: number): void => {
+				if (!dragging) {
+					if (Math.abs(clientY - startY) < 3) return;
+					dragging = true;
+					startDragging();
+					if (pointerId !== null) {
+						try {
+							handle.setPointerCapture(pointerId);
+						} catch {
+							// Best-effort; window listeners still receive moves.
+						}
+					}
+				}
+				setImportant(
+					card,
+					'transform',
+					`translate3d(0, ${clientY - startY}px, 0)`
+				);
+				const nextIndex = computeDropIndex(clientY);
+				if (nextIndex !== dropIndex) {
+					dropIndex = nextIndex;
+					movePlaceholder(dropIndex);
+				}
+			};
+
+			const finish = (commit: boolean): void => {
+				if (finished) return;
+				finished = true;
+				if (usePointerCapture) {
+					window.removeEventListener('pointermove', onPointerMove, true);
+					window.removeEventListener('pointerup', onPointerUp, true);
+					window.removeEventListener('pointercancel', onPointerCancel, true);
+				} else {
+					window.removeEventListener('mousemove', onMouseMove, true);
+					window.removeEventListener('mouseup', onMouseUp, true);
+				}
+				window.removeEventListener('keydown', onKeyDown, true);
+				window.removeEventListener('blur', onBlur);
+				this.cancelActiveDrag = null;
+				if (pointerId !== null) {
+					try {
+						handle.releasePointerCapture(pointerId);
+					} catch {
+						// Capture may never have been acquired.
+					}
+				}
+				for (const el of others) cancelAnimations(el);
+				if (placeholder) cancelAnimations(placeholder);
+				placeholder?.remove();
+				placeholder = null;
+				container.removeClass('is-reordering');
+				document.body.classList.remove('cc-marker-dragging');
+				card.removeClass('is-floating');
+				if (originalStyle === null) {
+					card.removeAttribute('style');
+				} else {
+					card.setAttribute('style', originalStyle);
+				}
+				if (!dragging || !commit) return;
+				if (dropIndex === initialIndex || initialIndex < 0) return;
+
+				const ordered = others
+					.map((el) => this.plugin.settings.items[Number(el.dataset.index)])
+					.filter(
+						(entry): entry is MarkerItem =>
+							entry !== undefined && entry.preset !== true
+					);
+				const draggedItem =
+					this.plugin.settings.items[Number(card.dataset.index)];
+				if (!draggedItem || draggedItem.preset === true) return;
+				ordered.splice(dropIndex, 0, draggedItem);
+				if (applyCustomMarkerOrder(this.plugin.settings.items, ordered)) {
+					this.plugin.scheduleRefresh();
+				}
+				this.rerender();
+			};
+
+			const onMouseMove = (moveEvent: MouseEvent) => {
+				moveEvent.preventDefault();
+				handleMove(moveEvent.clientY);
+			};
+			const onMouseUp = (upEvent: MouseEvent) => {
+				if (upEvent.button !== 0) return;
+				finish(true);
+			};
+			const onPointerMove = (moveEvent: PointerEvent) => {
+				if (moveEvent.pointerId !== pointerId) return;
+				moveEvent.preventDefault();
+				handleMove(moveEvent.clientY);
+			};
+			const onPointerUp = (upEvent: PointerEvent) => {
+				if (upEvent.pointerId !== pointerId) return;
+				finish(true);
+			};
+			const onPointerCancel = (cancelEvent: PointerEvent) => {
+				if (cancelEvent.pointerId !== pointerId) return;
+				finish(false);
+			};
+			const onKeyDown = (keyEvent: KeyboardEvent) => {
+				if (keyEvent.key !== 'Escape') return;
+				keyEvent.preventDefault();
+				finish(false);
+			};
+			const onBlur = () => finish(false);
+
+			this.cancelActiveDrag = () => finish(false);
+			if (usePointerCapture) {
+				window.addEventListener('pointermove', onPointerMove, true);
+				window.addEventListener('pointerup', onPointerUp, true);
+				window.addEventListener('pointercancel', onPointerCancel, true);
+			} else {
+				window.addEventListener('mousemove', onMouseMove, true);
+				window.addEventListener('mouseup', onMouseUp, true);
+			}
+			window.addEventListener('keydown', onKeyDown, true);
+			window.addEventListener('blur', onBlur);
+		};
+
+		// Never let the browser start its own native drag from the handle.
+		handle.addEventListener('dragstart', (event) => event.preventDefault());
+		// Mouse uses the classic mouse event path (rock-solid in Electron);
+		// touch and pen use pointer events.
+		handle.addEventListener('mousedown', (event) => {
+			if (event.button !== 0) return;
+			event.preventDefault();
+			event.stopPropagation();
+			beginDrag(event.clientY, null);
+		});
+		handle.addEventListener('pointerdown', (event) => {
+			if (event.pointerType === 'mouse') return;
+			event.preventDefault();
+			event.stopPropagation();
+			beginDrag(event.clientY, event.pointerId);
+		});
 	}
 
 	private clearPresetDrafts(): void {
@@ -352,6 +633,9 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			borderWidth: 0,
 			style: 'rounded',
 			radius: defaultRadiusFor('rounded'),
+			scope: 'keyword',
+			matchMode: 'word',
+			indicator: 'none',
 			enabled: true,
 			preset: false,
 			ignoreKeywordWarning: false,
@@ -403,8 +687,22 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			card.setAttribute('data-index', String(index));
 		}
 
-		/* ---- Row 1: keyword + edit/save + enable switch + delete ---- */
+		/* ---- Row 1: drag handle + keyword + edit/save + enable switch + delete ---- */
 		const headRow = card.createDiv({ cls: 'cc-keyword-row' });
+
+		if (isCustom && !draft) {
+			const dragHandle = headRow.createSpan({
+				cls: 'cc-card-drag-handle',
+				attr: {
+					role: 'button',
+					tabindex: '0',
+					'aria-label': 'Drag to reorder marker',
+					title: 'Drag to reorder',
+				},
+			});
+			setIcon(dragHandle, 'grip-vertical');
+			this.attachCustomDrag(card, dragHandle);
+		}
 
 		const keywordField = headRow.createDiv({ cls: 'cc-keyword-field' });
 		keywordField.createDiv({ cls: 'cc-field-label', text: 'Keyword' });
@@ -661,7 +959,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 				warningEl.setAttribute('aria-hidden', String(!show));
 				if (show) {
 					warningText.setText(
-						`Keyword “${value}” does not end with “:” or another symbol, so it will match the standalone text “${value}” (case-insensitive) anywhere in your notes. Add a trailing “:” or other symbol, or click Ignore if this is intentional.`
+						`Keyword “${value}” does not end with “:” or another symbol, so it can also match ordinary prose containing “${value}” (case-insensitive). Add a trailing “:” or other symbol, or click Ignore if this is intentional.`
 					);
 				}
 			};
@@ -674,7 +972,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		// Style preset
 		const styleField = grid.createDiv({ cls: 'cc-field' });
 		styleField.createDiv({ cls: 'cc-field-label', text: 'Style' });
-		const select = styleField.createEl('select', { cls: 'dropdown cc-style-select' });
+		const select = styleField.createEl('select', { cls: 'cc-style-select' });
 		const styleOptions: Array<[HighlightStyle, string]> = [
 			['realistic', 'Realistic'],
 			['rounded', 'Rounded'],
@@ -760,7 +1058,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		);
 
 		// Border color + width
-		const borderField = grid.createDiv({ cls: 'cc-field' });
+		const borderField = grid.createDiv({ cls: 'cc-field cc-border-field' });
 		borderField.createDiv({ cls: 'cc-field-label', text: 'Border' });
 		const borderControl = borderField.createDiv({ cls: 'cc-border-control' });
 		const borderParts = buildColorControl(
@@ -801,6 +1099,83 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			widthStepper.sync();
 		});
 
+		// Highlight area: how much text around the keyword receives the tint.
+		const scopeField = grid.createDiv({ cls: 'cc-field' });
+		scopeField.createDiv({ cls: 'cc-field-label', text: 'Highlight area' });
+		const scopeSelect = scopeField.createEl('select', {
+			cls: 'cc-field-select',
+			attr: {
+				'aria-label': 'Highlight area',
+				title: 'How much of the text around the keyword is highlighted',
+			},
+		});
+		const scopeOptions: Array<[MarkerItem['scope'], string]> = [
+			['keyword', 'Keyword only'],
+			['line', 'Whole line'],
+			['paragraph', 'Whole paragraph'],
+		];
+		for (const [value, label] of scopeOptions) {
+			const option = scopeSelect.createEl('option', { text: label });
+			option.value = value;
+		}
+		scopeSelect.value = normalizeScope(working.scope);
+		scopeSelect.addEventListener('change', () => {
+			this.closeColorPopover();
+			working.scope = normalizeScope(scopeSelect.value);
+		});
+
+		// Keyword match rule: whole word (default), substring, or line start.
+		const matchField = grid.createDiv({ cls: 'cc-field' });
+		matchField.createDiv({ cls: 'cc-field-label', text: 'Match rule' });
+		const matchSelect = matchField.createEl('select', {
+			cls: 'cc-field-select',
+			attr: {
+				'aria-label': 'Keyword match rule',
+				title: 'How the keyword is matched against note text',
+			},
+		});
+		const matchOptions: Array<[MarkerItem['matchMode'], string]> = [
+			['word', 'Whole word'],
+			['contains', 'Contains'],
+			['line-start', 'Line start only'],
+		];
+		for (const [value, label] of matchOptions) {
+			const option = matchSelect.createEl('option', { text: label });
+			option.value = value;
+		}
+		matchSelect.value = normalizeMatchMode(working.matchMode);
+		matchSelect.addEventListener('change', () => {
+			this.closeColorPopover();
+			working.matchMode = normalizeMatchMode(matchSelect.value);
+			syncKeywordWarning?.();
+		});
+
+		// Optional left indicator: a one-line-tall bar at the matched line's
+		// start, or a thin continuous border along the highlighted area.
+		const indicatorField = grid.createDiv({ cls: 'cc-field' });
+		indicatorField.createDiv({ cls: 'cc-field-label', text: 'Left indicator' });
+		const indicatorSelect = indicatorField.createEl('select', {
+			cls: 'cc-field-select',
+			attr: {
+				'aria-label': 'Left indicator style',
+				title: 'Line-start bar marks only the matched line; left border runs along the whole highlighted area',
+			},
+		});
+		const indicatorOptions: Array<[MarkerItem['indicator'], string]> = [
+			['none', 'None'],
+			['marker', 'Line-start bar'],
+			['line', 'Left border'],
+		];
+		for (const [value, label] of indicatorOptions) {
+			const option = indicatorSelect.createEl('option', { text: label });
+			option.value = value;
+		}
+		indicatorSelect.value = normalizeIndicator(working.indicator);
+		indicatorSelect.addEventListener('change', () => {
+			this.closeColorPopover();
+			working.indicator = normalizeIndicator(indicatorSelect.value);
+		});
+
 		// Keep every field below the switch disabled while the marker is off
 		// or the card is read-only.
 		syncDisabledState = () => {
@@ -812,6 +1187,9 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			widthStepper.setDisabled(blocked);
 			bgParts.swatch.disabled = blocked;
 			borderParts.swatch.disabled = blocked;
+			scopeSelect.disabled = blocked;
+			matchSelect.disabled = blocked;
+			indicatorSelect.disabled = blocked;
 			syncRadiusState();
 		};
 		syncDisabledState();
