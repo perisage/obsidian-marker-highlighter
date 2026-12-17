@@ -21,6 +21,8 @@ Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` 
 - **40-color palette** — background and border pickers include 40 preset colors plus a custom color picker, with readable text contrast chosen automatically.
 - **Built-in presets** — eleven ready-made markers (see below), locked against accidental edits. Click **Edit Presets** to unlock per-preset **Edit** buttons; each preset is then edited and saved individually. **Reset to Defaults** asks for confirmation before restoring them while keeping your custom markers.
 - **Marker Tree sidebar** — lists all markers in the current note, grouped either by Markdown heading or by marker type. Click any item to jump to that line. In type mode, drag a type row's grip handle to reorder it, use the row's **⋮** menu (**Move up / Move down / Move to top / Move to bottom**), or focus a type row and press `Alt+↑` / `Alt+↓`. Markers use the same content-region rules as the editor and Reading view, and the view updates live as you edit.
+- **Localized UI** — the settings page, Marker Tree, notices and commands follow Obsidian's language: English by default and Simplified Chinese when Obsidian is set to Chinese (`zh`, `zh-TW`, `zh-CN`, …). Marker names and keywords are not translated because they are the text matched in notes.
+- **Searchable settings** — on Obsidian 1.13+ the global settings search indexes **Add Marker**, **Reset to Defaults** and **Edit Presets**, plus each custom marker and each built-in preset. Search by a marker name or keyword such as `TODO` to jump straight to that marker.
 
 ## Marker Tree
 
@@ -81,7 +83,7 @@ Open **Settings → Community plugins → Browse**, search for **Marker Highligh
 - Open **Settings → Marker Highlighter** to add, edit, enable or remove markers. Custom markers and built-in presets are shown in separate collapsible sections; use **Add Marker** to create a new custom marker, then click **Save**. Click **Edit** to modify a saved marker. Drag the grip handle on a saved custom marker card to reorder custom markers.
 - In a marker’s **Highlight area** field choose `Keyword only`, `Whole line` or `Whole paragraph`; in **Match rule** choose `Whole word`, `Contains` or `Line start only`; and in **Left indicator** choose `Line-start bar` (a short bar at the matched line start) or `Left border` (a thin continuous border along the highlighted area). The keyword itself keeps its own colored tag in every scope.
 - Under **Also match inside**, enable `Code blocks` or `Inline code` to let that marker match inside those regions. Frontmatter (note Properties) and comments are always skipped, and code blocks/inline code are skipped by default, consistently in the editor, Reading view and Marker Tree.
-- If any keyword ends with a letter or number instead of a colon or other symbol, the editor warns that it will also match that bare text in prose. Click **Add colon** to append `:`, or **Ignore** to keep that keyword as-is.
+- If any keyword ends with a letter or number instead of a colon or other symbol, the editor warns that it will also match that bare text in prose. Click **Add Colon** to append `:`, or **Ignore** to keep that keyword as-is.
 - Open the **Marker Tree** view from its ribbon icon or the **Open marker tree** command. Switch between grouping by heading and grouping by marker type from the view toolbar. In type mode, reorder type groups with the grip handle, the row **⋮** menu, or `Alt+↑` / `Alt+↓`.
 - If one keyword is a prefix of another (across all markers), the longer keyword takes precedence.
 

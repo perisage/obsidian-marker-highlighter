@@ -48,7 +48,7 @@ export function parseHeadingLine(line: string): ParsedHeading | null {
 	if (/^#+$/.test(raw)) raw = '';
 	return {
 		level: m[1].length,
-		text: stripInlineMarkdown(raw) || '(Untitled heading)',
+		text: stripInlineMarkdown(raw),
 	};
 }
 
@@ -89,7 +89,7 @@ export function collectMarkersFromText(
 	let currentHeading = {
 		key: '__no_heading__',
 		level: 0,
-		text: 'No heading',
+		text: '',
 		line: -1,
 	};
 

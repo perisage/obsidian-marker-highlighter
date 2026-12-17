@@ -225,6 +225,23 @@
     cursor: grabbing;
 }
 
+.cc-settings .cc-marker-drop-container {
+    position: relative;
+}
+
+/* Declarative settings rows (Obsidian 1.13+) keep our own card layout. */
+.cc-settings.cc-marker-definition,
+.cc-settings.cc-section-definition,
+.cc-settings.cc-header-definition {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+.cc-settings.cc-marker-definition .cc-setting-card {
+    width: 100%;
+}
+
 .cc-settings .cc-section-body.is-reordering .cc-setting-card:not(.is-floating) {
     pointer-events: none;
 }
@@ -1146,6 +1163,47 @@ body.cc-marker-dragging .cc-settings .cc-section-body .cc-setting-card * {
     .cc-setting-card .cc-border-control {
         flex-wrap: wrap;
     }
+
+    .cc-settings .cc-settings-header {
+        flex-wrap: wrap;
+    }
+
+    .cc-color-popover {
+        max-height: min(60vh, 360px);
+        overflow-y: auto;
+    }
+}
+
+@media (max-width: 520px) {
+    .cc-setting-card .cc-controls-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cc-setting-card .cc-controls-grid > .cc-field.cc-regions-field {
+        grid-column: auto;
+    }
+
+    .cc-settings .cc-section-header {
+        align-items: stretch;
+    }
+
+    .cc-settings .cc-section-actions {
+        justify-content: flex-start;
+    }
+}
+
+@media (hover: none), (pointer: coarse) {
+    .cc-setting-card .cc-card-btn,
+    .cc-setting-card .cc-icon-btn,
+    .cc-setting-card .cc-keyword-chip-remove,
+    .cc-settings .cc-section-btn {
+        min-height: 34px;
+    }
+
+    .cc-setting-card .cc-card-drag-handle {
+        width: 28px;
+        height: 32px;
+    }
 }
 
 /* =========================================================================
@@ -1856,7 +1914,7 @@ body.cc-marker-dragging .cc-settings .cc-section-body .cc-setting-card * {
 }
 
 .cc-setting-card.is-locked .cc-name-field .cc-field-label::after {
-    content: ' · locked';
+    content: attr(data-lock-suffix);
     font-weight: 400;
     color: var(--text-faint, var(--text-muted));
 }

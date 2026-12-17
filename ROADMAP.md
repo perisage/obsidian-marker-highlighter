@@ -10,9 +10,10 @@
 - 高亮选项：每个标记可配置高亮范围（仅关键字 / 整行 / 段落）、匹配规则（整词 / 包含子串 / 仅行首）、左侧指示（行首短条 / 左侧细线 / 关闭）、内容区域（默认跳过 frontmatter / 围栏代码块 / 行内代码 / 注释，可逐个开启代码块与行内代码；frontmatter 与注释始终跳过）
 - 三视图统一区域规则：`src/core/regions.ts` 是唯一判定入口，编辑区、阅读模式、Marker Tree 共用（frontmatter、围栏代码块、行内代码、HTML/`%%` 注释；frontmatter 由 Obsidian 渲染为笔记属性，始终跳过；注释始终跳过）；数学公式与缩进式代码块暂未纳入
 - Marker Tree 侧边栏：仅扫描当前笔记，按统一区域规则采集（frontmatter 与注释始终跳过；代码块、行内代码默认跳过、可按标记开启）；按标题分组（默认折叠）或按标记类型分组；点击跳转、折叠、实时刷新。类型分组支持拖动抓手（Pointer Events，鼠标与触摸）、行尾菜单（上移/下移/置顶/置底）与 `Alt+↑/↓` 键盘排序，并保存完整类型顺序（含当前笔记未出现的类型）
-- 设置页：自定义标记与内置预设分区展示；内置预设默认锁定，可解锁编辑；关键字芯片编辑与名称校验；自定义卡片已改用 Pointer Events 拖动排序（支持触屏、`Esc`/失焦取消、虚线占位与实时让位）；`Reset to defaults` 前有确认并保留自定义标记；删除有确认与 5 秒 Undo
+- 设置页：中英文界面随 Obsidian 语言切换（`src/i18n`，`zh*` → 中文，其余 → 英文；标记名与关键字不翻译）；自定义标记与内置预设分区展示；内置预设默认锁定，可解锁编辑；关键字芯片编辑与名称校验；自定义卡片支持鼠标/触屏拖动排序（虚线占位与实时让位）；`Reset to Defaults` 前有确认并保留自定义标记；删除有确认与 5 秒 Undo；代码拆分为 `tab.ts` 外壳、`markers/controller.ts` 状态与动作、`markers/sections.ts`、`markers/editor.ts`、`markers/drag.ts`、`markers/definitions.ts`、`search.ts`、`controls/` 与 `modals.ts`
+- 设置搜索（Obsidian 1.13+）：声明式定义细分到分区标题（别名包含 Add Marker / Reset to Defaults / Edit Presets）与每个自定义标记、内置预设，索引名称、关键字与中英文别名；操作按钮保留在各自分区标题内；1.7.2–1.12 走 `display()` 回退
 - 匹配实现要点：所有启用关键字合并为单个不区分大小写的正则，较长关键字优先；默认整词边界仅对 ASCII `[A-Za-z0-9_]` 生效；不自动补加或去掉冒号
-- 质量现状：`pnpm run build`、`pnpm test`（47 个 Vitest 用例，主要覆盖 `src/core`）、`pnpm run lint` 通过（0 errors，仍有 1 条 sentence-case warning）；`scripts/check-css.mjs` 已接入 lint，禁止样式使用 `!important`
+- 质量现状：`pnpm run build`、`pnpm test`（51 个 Vitest 用例，覆盖 `src/core`、i18n 字典/插值/语言解析与搜索别名）、`pnpm run lint` 通过（0 errors、0 warnings）；`scripts/check-css.mjs` 已接入 lint，禁止样式使用 `!important`
 
 ## 设计约束
 
@@ -180,12 +181,12 @@
 
 ### I2. 删除与重置的确认、影响范围与恢复（部分完成）
 
-**现状**：已实现删除前确认与 5 秒 Undo Notice、`Reset to defaults` 前确认弹窗；但重置前未展示会覆盖哪些内置预设修改、保留哪些自定义标记，也没有重置前的配置快照可恢复；Undo 仅覆盖单次删除且在 Notice 消失后不可用。
+**现状**：已实现删除前确认与 5 秒 Undo Notice、`Reset to Defaults` 前确认弹窗；但重置前未展示会覆盖哪些内置预设修改、保留哪些自定义标记，也没有重置前的配置快照可恢复；Undo 仅覆盖单次删除且在 Notice 消失后不可用。
 
 **改进**：
 
 - 删除已有确认 + Undo，保持即可；删除内置预设时同样说明影响
-- `Reset to defaults` 前列出影响范围（将被覆盖的内置预设、被保留的自定义标记、被占用而跳过的关键字）
+- `Reset to Defaults` 前列出影响范围（将被覆盖的内置预设、被保留的自定义标记、被占用而跳过的关键字）
 - 重置或批量操作前保留内存或本地配置快照，提供“恢复上一份配置”
 - 确认弹窗默认焦点放在取消按钮，避免误触回车确认
 
@@ -230,7 +231,9 @@
 
 ### I6. 设置界面可访问性、可发现性与可维护性
 
-**现状**：界面为纯英文；自绘颜色弹层、数字步进器、关键字芯片与按钮缺完整的键盘导航、`aria-label` 与焦点管理；`src/settings/tab.ts` 已约 1500 行，颜色弹层、拖动排序、芯片编辑集中在单个文件；Obsidian 1.13+ 声明式设置目前只有一个顶层条目，深层控件（如 `Add marker`、`Reset to defaults`）在全局设置搜索中的可发现性有限；`keywordNeedsSymbolWarning` 与运行时边界规则不一致；仍有 1 条 sentence-case lint warning；移动端长页面体验未验证。
+**状态**：部分完成（已接入中英文界面并覆盖设置页、Marker Tree、通知与命令；设置页拆分为 `tab.ts` + `markers/` + `controls/` + `modals.ts` 模块；Obsidian 1.13+ 设置搜索已细分到操作与每个标记/预设并带中英文别名；清理全部 lint warning，确认弹窗默认聚焦取消；补充窄屏单列布局、触控热区与弹层滚动。剩余：自定义标记卡片排序仍仅支持指针/触屏，尚无键盘重排；颜色弹层与芯片键盘导航未做完整审计）
+
+**原现状**：界面为纯英文；自绘颜色弹层、数字步进器、关键字芯片与按钮缺完整的键盘导航、`aria-label` 与焦点管理；`src/settings/tab.ts` 已约 1500 行，颜色弹层、拖动排序、芯片编辑集中在单个文件；Obsidian 1.13+ 声明式设置目前只有一个顶层条目，深层控件（如 `Add marker`、`Reset to defaults`）在全局设置搜索中的可发现性有限；`keywordNeedsSymbolWarning` 与运行时边界规则不一致；仍有 1 条 sentence-case lint warning；移动端长页面体验未验证。
 
 **改进**：
 

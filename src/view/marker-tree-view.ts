@@ -9,6 +9,7 @@ import {
 	reorderVisibleTypeKeys,
 } from '../core/grouping';
 import { buildInlineStyle, tagClasses } from '../core/style';
+import { refreshLocale, t } from '../i18n';
 import type {
 	CompiledMatcher,
 	MarkerHighlighterSettings,
@@ -53,7 +54,7 @@ export class MarkerTreeView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Marker Tree';
+		return t('tree.title');
 	}
 
 	getIcon(): string {
@@ -61,6 +62,7 @@ export class MarkerTreeView extends ItemView {
 	}
 
 	async onOpen(): Promise<void> {
+		refreshLocale();
 		this.contentEl.empty();
 		this.contentEl.addClass('marker-tree-view');
 
@@ -68,7 +70,7 @@ export class MarkerTreeView extends ItemView {
 		const titleWrap = toolbar.createDiv({ cls: 'marker-tree-title-wrap' });
 		const titleIcon = titleWrap.createSpan({ cls: 'marker-tree-title-icon' });
 		setIcon(titleIcon, MARKER_TREE_ICON);
-		titleWrap.createSpan({ cls: 'marker-tree-title', text: 'Marker Tree' });
+		titleWrap.createSpan({ cls: 'marker-tree-title', text: t('tree.title') });
 		this.countEl = titleWrap.createSpan({ cls: 'marker-tree-count', text: '0' });
 
 		const modeSwitch = toolbar.createDiv({ cls: 'marker-tree-mode-switch' });
@@ -95,9 +97,9 @@ export class MarkerTreeView extends ItemView {
 		};
 		this.modeButtons = {
 			// Heading mode follows the note's outline structure; type mode
-			// groups markers by marker type, so it reuses the Marker Tree icon.
-			heading: makeModeButton('heading', 'list-tree', 'Group by heading'),
-			type: makeModeButton('type', MARKER_TREE_ICON, 'Group by marker type'),
+			// groups markers by marker type, so it reuses the Marker tree icon.
+			heading: makeModeButton('heading', 'list-tree', t('tree.groupByHeading')),
+			type: makeModeButton('type', MARKER_TREE_ICON, t('tree.groupByType')),
 		};
 		this.syncModeButtons();
 
@@ -105,8 +107,8 @@ export class MarkerTreeView extends ItemView {
 			cls: 'marker-tree-icon-button',
 			attr: {
 				type: 'button',
-				'aria-label': 'Refresh marker tree',
-				title: 'Refresh marker tree',
+				'aria-label': t('tree.refresh'),
+				title: t('tree.refresh'),
 			},
 		});
 		setIcon(refreshBtn, 'refresh-cw');
@@ -219,7 +221,7 @@ export class MarkerTreeView extends ItemView {
 
 		if (!view || !file) {
 			this.countEl.setText('0');
-			this.renderEmpty('No active Markdown note.', 'file-question');
+			this.renderEmpty(t('tree.noActiveNote'), 'file-question');
 			return;
 		}
 
@@ -228,7 +230,7 @@ export class MarkerTreeView extends ItemView {
 			: null;
 		if (!compiled || !compiled.entries || compiled.entries.length === 0) {
 			this.countEl.setText('0');
-			this.renderEmpty('No markers enabled.', MARKER_TREE_ICON);
+			this.renderEmpty(t('tree.noMarkersEnabled'), MARKER_TREE_ICON);
 			return;
 		}
 
@@ -242,7 +244,7 @@ export class MarkerTreeView extends ItemView {
 		this.countEl.setText(String(tree.total));
 
 		if (tree.total === 0) {
-			this.renderEmpty('No markers in this note.', MARKER_TREE_ICON);
+			this.renderEmpty(t('tree.noMarkersInNote'), MARKER_TREE_ICON);
 			return;
 		}
 
@@ -297,10 +299,14 @@ export class MarkerTreeView extends ItemView {
 					text: `H${group.level}`,
 				});
 			}
+			const headingText =
+				group.level > 0
+					? group.text || t('tree.untitledHeading')
+					: t('tree.noHeading');
 			headingRow.createSpan({
 				cls: 'marker-tree-heading-text',
-				text: group.text,
-				attr: { title: group.text },
+				text: headingText,
+				attr: { title: headingText },
 			});
 			headingRow.createSpan({
 				cls: 'marker-tree-badge',
@@ -365,8 +371,11 @@ export class MarkerTreeView extends ItemView {
 				attr: {
 					type: 'button',
 					'aria-expanded': String(expanded),
-					'aria-label': `${rawKeyword}, ${group.items.length} markers`,
-					title: expanded ? 'Collapse' : 'Expand',
+					'aria-label': t('tree.countAria', {
+						name: rawKeyword,
+						count: group.items.length,
+					}),
+					title: expanded ? t('tree.collapse') : t('tree.expand'),
 				},
 			});
 			const chevron = toggle.createSpan({ cls: 'marker-tree-chevron' });
@@ -397,7 +406,10 @@ export class MarkerTreeView extends ItemView {
 
 			const handle = row.createSpan({
 				cls: 'marker-tree-drag-handle',
-				attr: { 'aria-hidden': 'true', title: 'Drag to reorder' },
+				attr: {
+					'aria-hidden': 'true',
+					title: t('tree.dragToReorder'),
+				},
 			});
 			setIcon(handle, 'grip-vertical');
 			this.attachTypeDrag(groupEl, handle, group.key);
@@ -406,9 +418,9 @@ export class MarkerTreeView extends ItemView {
 				cls: 'marker-tree-type-more',
 				attr: {
 					type: 'button',
-					'aria-label': `Reorder ${rawKeyword}`,
+					'aria-label': t('tree.reorderAria', { name: rawKeyword }),
 					'aria-haspopup': 'menu',
-					title: 'Reorder options',
+					title: t('tree.reorderOptions'),
 				},
 			});
 			setIcon(more, 'more-vertical');
@@ -457,9 +469,15 @@ export class MarkerTreeView extends ItemView {
 		);
 		if (!this.applyTypeOrder(nextFull, key, focusKind)) return;
 		const nextIndex = this._typeVisibleKeys.indexOf(key);
-		const direction = delta < 0 ? 'up' : 'down';
+		const params = {
+			name: key,
+			index: nextIndex + 1,
+			total: this._typeVisibleKeys.length,
+		};
 		this.announce(
-			`${key} moved ${direction}, ${nextIndex + 1} of ${this._typeVisibleKeys.length}`
+			delta < 0
+				? t('tree.movedUp', params)
+				: t('tree.movedDown', params)
 		);
 	}
 
@@ -468,7 +486,10 @@ export class MarkerTreeView extends ItemView {
 		const idx = visible.indexOf(key);
 		if (idx < 0) return;
 		const menu = new Menu();
-		const applyMove = (nextVisible: string[], direction: string) => {
+		const applyMove = (
+			nextVisible: string[],
+			direction: 'up' | 'down' | 'edge'
+		) => {
 			if (nextVisible.join('\u0000') === visible.join('\u0000')) return;
 			const nextFull = reorderVisibleTypeKeys(
 				this._typeOrder,
@@ -477,14 +498,23 @@ export class MarkerTreeView extends ItemView {
 			);
 			if (!this.applyTypeOrder(nextFull, key, 'more')) return;
 			const nextIndex = this._typeVisibleKeys.indexOf(key);
+			const params = {
+				name: key,
+				index: nextIndex + 1,
+				total: this._typeVisibleKeys.length,
+			};
 			this.announce(
-				`${key} moved ${direction}, ${nextIndex + 1} of ${this._typeVisibleKeys.length}`
+				direction === 'up'
+					? t('tree.movedUp', params)
+					: direction === 'down'
+						? t('tree.movedDown', params)
+						: t('tree.movedTo', params)
 			);
 		};
 
 		menu.addItem((item) => {
 			item
-				.setTitle('Move up')
+				.setTitle(t('tree.moveUp'))
 				.setIcon('chevron-up')
 				.setDisabled(idx <= 0)
 				.onClick(() =>
@@ -493,7 +523,7 @@ export class MarkerTreeView extends ItemView {
 		});
 		menu.addItem((item) => {
 			item
-				.setTitle('Move down')
+				.setTitle(t('tree.moveDown'))
 				.setIcon('chevron-down')
 				.setDisabled(idx >= visible.length - 1)
 				.onClick(() =>
@@ -502,20 +532,20 @@ export class MarkerTreeView extends ItemView {
 		});
 		menu.addItem((item) => {
 			item
-				.setTitle('Move to top')
+				.setTitle(t('tree.moveToTop'))
 				.setIcon('chevrons-up')
 				.setDisabled(idx <= 0)
 				.onClick(() =>
-					applyMove(moveTypeKeyToEdge(visible, key, 'top'), 'to top')
+					applyMove(moveTypeKeyToEdge(visible, key, 'top'), 'edge')
 				);
 		});
 		menu.addItem((item) => {
 			item
-				.setTitle('Move to bottom')
+				.setTitle(t('tree.moveToBottom'))
 				.setIcon('chevrons-down')
 				.setDisabled(idx >= visible.length - 1)
 				.onClick(() =>
-					applyMove(moveTypeKeyToEdge(visible, key, 'bottom'), 'to bottom')
+					applyMove(moveTypeKeyToEdge(visible, key, 'bottom'), 'edge')
 				);
 		});
 
@@ -814,7 +844,11 @@ export class MarkerTreeView extends ItemView {
 					if (this.applyTypeOrder(nextFull, key, 'toggle')) {
 						const nextIndex = this._typeVisibleKeys.indexOf(key);
 						this.announce(
-							`${key} moved to ${nextIndex + 1} of ${this._typeVisibleKeys.length}`
+							t('tree.movedTo', {
+								name: key,
+								index: nextIndex + 1,
+								total: this._typeVisibleKeys.length,
+							})
 						);
 					}
 				}

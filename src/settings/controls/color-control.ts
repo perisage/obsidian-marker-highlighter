@@ -1,5 +1,6 @@
-import { COLOR_PALETTE } from '../core/constants';
-import { isValidHex } from '../core/style';
+import { COLOR_PALETTE } from '../../core/constants';
+import { isValidHex } from '../../core/style';
+import { t } from '../../i18n';
 
 interface ColorPopoverHandle {
 	el: HTMLElement;
@@ -21,7 +22,7 @@ export class ColorPopoverManager {
 		// follows the settings scroll and never depends on body-level stacking.
 		const host = anchor.closest<HTMLElement>('.cc-field') || anchor.parentElement || anchor;
 		const pop = host.createDiv({ cls: 'cc-color-popover' });
-		pop.createDiv({ cls: 'cc-popover-title', text: 'Preset colors' });
+		pop.createDiv({ cls: 'cc-popover-title', text: t('color.presetColors') });
 
 		const grid = pop.createDiv({ cls: 'cc-swatch-grid' });
 		for (const color of COLOR_PALETTE) {
@@ -45,11 +46,11 @@ export class ColorPopoverManager {
 			attr: { type: 'button' },
 		});
 		customBtn.createSpan({ cls: 'cc-custom-color-dot' });
-		customBtn.createSpan({ text: 'Custom Color…' });
+		customBtn.createSpan({ text: t('color.customColor') });
 
 		const nativeInput = customRow.createEl('input', {
 			cls: 'cc-native-color',
-			attr: { type: 'color', 'aria-label': 'Custom color' },
+			attr: { type: 'color', 'aria-label': t('color.customColorAria') },
 		});
 		nativeInput.value = isValidHex(current) ? current : '#b1ffff';
 		customBtn.addEventListener('click', () => nativeInput.click());
@@ -135,7 +136,11 @@ export function buildColorControl(
 ): ColorControlParts {
 	const swatch = control.createEl('button', {
 		cls: 'cc-color-swatch',
-		attr: { type: 'button', 'aria-label': 'Pick a color', title: 'Pick a color' },
+		attr: {
+			type: 'button',
+			'aria-label': t('color.pickColor'),
+			title: t('color.pickColor'),
+		},
 	});
 	const hex = control.createSpan({ cls: 'cc-color-hex' });
 

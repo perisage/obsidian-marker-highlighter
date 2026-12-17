@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/en';
+import type { MessageKey } from '../src/i18n/en';
+import { resolveLocale } from '../src/i18n/resolve';
+import { interpolate, translate } from '../src/i18n/translate';
+import { zh } from '../src/i18n/zh';
+import {
+	buildMarkerAliases,
+	buildMarkerDescription,
+	buildSectionAliases,
+} from '../src/settings/search';
+
+function placeholders(template: string): string[] {
+	return Array.from(template.matchAll(/\{(\w+)\}/g), (match) => match[1] ?? '').sort();
+}
+
+describe('i18n', () => {
+	it('resolves Obsidian language codes to UI locales', () => {
+		expect(resolveLocale('zh')).toBe('zh');
+		expect(resolveLocale('zh-TW')).toBe('zh');
+		expect(resolveLocale('zh_CN')).toBe('zh');
+		expect(resolveLocale('zh-Hans')).toBe('zh');
+		expect(resolveLocale('en')).toBe('en');
+		expect(resolveLocale('en-GB')).toBe('en');
+		expect(resolveLocale('ja')).toBe('en');
+		expect(resolveLocale(null)).toBe('en');
+		expect(resolveLocale(undefined)).toBe('en');
+		expect(resolveLocale('  ZH-cn ')).toBe('zh');
+	});
+
+	it('keeps Chinese and English dictionaries in sync', () => {
+		const enKeys = Object.keys(en).sort();
+		const zhKeys = Object.keys(zh).sort();
+		expect(zhKeys).toEqual(enKeys);
+		for (const key of enKeys as MessageKey[]) {
+			expect(zh[key].trim().length).toBeGreaterThan(0);
+			expect(placeholders(zh[key])).toEqual(placeholders(en[key]));
+		}
+	});
+
+	it('translates keys and interpolates parameters', () => {
+		expect(translate('en', 'settings.addMarker')).toBe('Add Marker');
+		expect(translate('en', 'settings.resetDefaults')).toBe('Reset to Defaults');
+		expect(translate('en', 'settings.editPresets')).toBe('Edit Presets');
+		expect(translate('zh', 'settings.addMarker')).toBe('添加标记');
+		expect(
+			translate('en', 'settings.deletedMarker', { name: 'Task' })
+		).toBe('Deleted marker “Task”.');
+		expect(
+			translate('zh', 'settings.deletedMarker', { name: '任务' })
+		).toBe('已删除标记“任务”。');
+		expect(interpolate('{a} + {b}', { a: 1, b: 2 })).toBe('1 + 2');
+		expect(interpolate('{missing} stays', {})).toBe('{missing} stays');
+		expect(interpolate('no params')).toBe('no params');
+	});
+
+	it('builds bilingual marker search aliases without duplicates', () => {
+		const aliases = buildMarkerAliases({
+			name: 'Task',
+			keywords: ['TODO:', 'todo:'],
+			preset: false,
+		});
+		expect(aliases[0]).toBe('Task');
+		expect(aliases).toContain('TODO:');
+		expect(aliases).toContain('自定义标记');
+		expect(aliases).toContain('custom marker');
+		const lowered = aliases.map((alias) => alias.toLowerCase());
+		expect(new Set(lowered).size).toBe(lowered.length);
+		expect(buildMarkerAliases({ name: 'X', keywords: [], preset: true })).toContain(
+			'预设'
+		);
+		expect(buildMarkerDescription({ keywords: ['TODO:', 'TBD:'] })).toBe(
+			'TODO: · TBD:'
+		);
+		expect(buildMarkerDescription({ keywords: [] })).toBe('');
+		expect(
+			buildSectionAliases(
+				[{ name: 'Task', keywords: ['TODO:'] }],
+				['Add Marker']
+			)
+		).toEqual(
+			expect.arrayContaining(['Add Marker', 'Task', 'TODO:', '预设'])
+		);
+	});
+});

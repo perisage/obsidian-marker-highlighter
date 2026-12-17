@@ -1,4 +1,5 @@
 import { setIcon } from 'obsidian';
+import { t } from '../../i18n';
 
 export interface NumberStepperOptions {
 	min: number;
@@ -69,8 +70,8 @@ export function buildNumberStepper(
 		cls: 'cc-step-btn cc-step-up',
 		attr: {
 			type: 'button',
-			'aria-label': `Increase ${label}`,
-			title: `Increase ${label} by ${step} (hold to repeat)`,
+			'aria-label': t('stepper.increase', { label }),
+			title: t('stepper.increaseTitle', { label, step }),
 		},
 	});
 	setIcon(upBtn, 'chevron-up');
@@ -79,8 +80,8 @@ export function buildNumberStepper(
 		cls: 'cc-step-btn cc-step-down',
 		attr: {
 			type: 'button',
-			'aria-label': `Decrease ${label}`,
-			title: `Decrease ${label} by ${step} (hold to repeat)`,
+			'aria-label': t('stepper.decrease', { label }),
+			title: t('stepper.decreaseTitle', { label, step }),
 		},
 	});
 	setIcon(downBtn, 'chevron-down');

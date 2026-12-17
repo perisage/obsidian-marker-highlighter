@@ -11,6 +11,7 @@ import type {
 } from './core/types';
 import { buildEditorExtension, refreshEffect } from './editor/codemirror';
 import { decorateReadingView } from './editor/reading-view';
+import { refreshLocale, t } from './i18n';
 import { MarkerTreeView } from './view/marker-tree-view';
 import { MarkerHighlighterSettingTab } from './settings/tab';
 
@@ -30,6 +31,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 	private _refreshTimer: number | null = null;
 
 	async onload(): Promise<void> {
+		refreshLocale();
 		await this.loadSettings();
 
 		this.runtime = { compiled: buildMatcher(this.settings) };
@@ -49,12 +51,12 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		);
 
 		this.registerView(VIEW_TYPE_MARKER_TREE, (leaf) => new MarkerTreeView(leaf, this));
-		this.addRibbonIcon(MARKER_TREE_ICON, 'Open marker tree', () => {
+		this.addRibbonIcon(MARKER_TREE_ICON, t('ribbon.openMarkerTree'), () => {
 			void this.activateView();
 		});
 		this.addCommand({
 			id: 'open-marker-tree',
-			name: 'Open marker tree',
+			name: t('command.openMarkerTree'),
 			callback: () => {
 				void this.activateView();
 			},
