@@ -17,7 +17,10 @@ export type MarkerTreeMode = 'heading' | 'type';
 
 /** A single marker entry as persisted in data.json. */
 export interface MarkerItem {
-	keyword: string;
+	/** Display/identity name, unique across markers (e.g. "Task"). */
+	name: string;
+	/** One or more literal keywords; matching any of them applies this marker. */
+	keywords: string[];
 	color: string;
 	borderColor: string;
 	borderWidth: number;
@@ -28,11 +31,13 @@ export interface MarkerItem {
 	indicator: MarkerIndicator;
 	enabled: boolean;
 	preset: boolean;
-	ignoreKeywordWarning: boolean;
+	/** Normalized lowercase keywords whose missing-symbol warning was dismissed. */
+	ignoredKeywordWarnings: string[];
 }
 
 /** One enabled keyword inside a compiled matcher. */
 export interface MatcherEntry {
+	/** Normalized keyword that this regex capture group represents. */
 	core: string;
 	item: MarkerItem;
 }
@@ -48,7 +53,6 @@ export interface MarkerHighlighterSettings {
 	treeDismissed: boolean;
 	treeMode: MarkerTreeMode;
 	treeTypeOrder: string[];
-	presetSeedVersion: number;
 }
 
 /** A marker occurrence found by the line scanner. */

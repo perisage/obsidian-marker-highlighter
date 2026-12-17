@@ -17,6 +17,8 @@ NOTE: All timestamps in this document use UTC, and the feature freeze for Releas
 
 WIP: The offline cache rewrite is in progress and currently passes local tests, though it still needs a stability run under real user traffic.
 
+DEBUG: The streaming exporter still logs every retried batch at debug level; this instrumentation should be removed before the release branch is cut.
+
 ## Release Checklist
 
 - [ ] TODO: Freeze the public API schema and publish the final SDK package before the release branch is cut.
@@ -37,6 +39,10 @@ FIXME: Chart tooltips still show the previous value after a filter change until 
 
 BUG: Safari displays the progress bar with a slight offset when the export panel is docked to the side.
 
+HACK: The export panel patches its stale progress bar by forcing a manual re-render after each chunk; replace this workaround with a proper state subscription in the next iteration.
+
+XXX: The retry queue and the rate limiter share the same mutable counter; this needs a closer look before anyone adds another caller.
+
 ## Design Decisions
 
 NOTE: We are keeping the existing column names in the public export format to avoid breaking downstream reports, even though the internal schema has been renamed.
@@ -56,6 +62,8 @@ Q&A: What happens if a region finishes syncing after the scheduled cutover time?
 WARN: The third-party tile service currently has no published SLA for the holiday period, so map exports may be slower than expected during peak hours.
 
 WARN: Do not enable the experimental compression flag in production until the memory leak reported in staging has been verified as fixed.
+
+CAUTION: The rollback runbook still references the old `atlas-upload` wrapper; update it before the next staging drill.
 
 PROGRESS: The dashboard team has finished migrating 18 of 22 saved reports, and the remaining four are blocked on the retention policy decision above.
 

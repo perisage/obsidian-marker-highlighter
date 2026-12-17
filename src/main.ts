@@ -1,15 +1,8 @@
 import { MarkdownView, Plugin, type WorkspaceLeaf } from 'obsidian';
-import {
-	MARKER_TREE_ICON,
-	PRESET_SEED_VERSION,
-	VIEW_TYPE_MARKER_TREE,
-} from './core/constants';
+import { MARKER_TREE_ICON, VIEW_TYPE_MARKER_TREE } from './core/constants';
 import { buildMatcher } from './core/keyword';
-import {
-	BUILTIN_PRESET_KEY_SET,
-	defaultItems,
-	mergeBuiltinPresets,
-} from './core/presets';
+import { ensureUniqueMarkerNames } from './core/markers';
+import { defaultItems } from './core/presets';
 import { normalizeItem } from './core/style';
 import type {
 	HighlightRuntime,
@@ -26,7 +19,6 @@ interface SavedData {
 	treeDismissed?: unknown;
 	treeMode?: unknown;
 	treeTypeOrder?: unknown;
-	presetSeedVersion?: unknown;
 }
 
 export default class MarkerHighlighterPlugin extends Plugin {
@@ -111,47 +103,47 @@ export default class MarkerHighlighterPlugin extends Plugin {
 	async loadSettings(): Promise<void> {
 		const saved = (await this.loadData()) as SavedData | null;
 		const savedItems = saved && Array.isArray(saved.items) ? saved.items : null;
-		const hasSavedItems = savedItems !== null;
-		let items: MarkerItem[] = (savedItems ?? defaultItems()).map((raw: unknown) => {
-			const item = normalizeItem(raw);
-			// Legacy data.json entries predate the `preset` flag: classify
-			// them by whether the keyword is a built-in preset.
-			const rawRecord =
-				raw && typeof raw === 'object' ? (raw as { preset?: unknown }) : null;
-			if (hasSavedItems && (!rawRecord || typeof rawRecord.preset !== 'boolean')) {
-				const key = item.keyword.trim().toLowerCase();
-				item.preset = BUILTIN_PRESET_KEY_SET.has(key);
+		// Detect legacy schema entries so the normalized name/keywords schema is
+		// persisted back to data.json once. Only these legacy fields are
+		// converted; saved presets are not renamed or merged automatically.
+		let schemaNeedsPersist = false;
+		if (savedItems) {
+			for (const raw of savedItems) {
+				const record =
+					raw && typeof raw === 'object'
+						? (raw as Record<string, unknown>)
+						: null;
+				if (
+					!record ||
+					!Array.isArray(record.keywords) ||
+					typeof record.name !== 'string' ||
+					'keyword' in record ||
+					'ignoreKeywordWarning' in record
+				) {
+					schemaNeedsPersist = true;
+				}
 			}
-			return item;
-		});
-		const rawSeed = saved?.presetSeedVersion;
-		const seedVersion = hasSavedItems
-			? typeof rawSeed === 'number' && Number.isFinite(rawSeed)
-				? rawSeed
-				: 1
-			: PRESET_SEED_VERSION;
-
-		let shouldPersist = false;
-		if (seedVersion < PRESET_SEED_VERSION) {
-			const merged = mergeBuiltinPresets(items);
-			items = merged.items;
-			shouldPersist = merged.changed;
 		}
+		const items: MarkerItem[] = (savedItems ?? defaultItems()).map((raw: unknown) =>
+			normalizeItem(raw)
+		);
+		const namesChanged = ensureUniqueMarkerNames(items);
+
+		const rawSavedOrder =
+			saved && Array.isArray(saved.treeTypeOrder) ? saved.treeTypeOrder : [];
+		const rawOrder = rawSavedOrder.filter(
+			(key): key is string => typeof key === 'string' && key !== ''
+		);
+		const orderChanged = rawOrder.length !== rawSavedOrder.length;
 
 		this.settings = {
 			items,
 			treeDismissed: saved?.treeDismissed === true,
 			treeMode: saved && saved.treeMode === 'type' ? 'type' : 'heading',
-			treeTypeOrder:
-				saved && Array.isArray(saved.treeTypeOrder)
-					? saved.treeTypeOrder.filter(
-							(key): key is string => typeof key === 'string' && key !== ''
-						)
-					: [],
-			presetSeedVersion: PRESET_SEED_VERSION,
+			treeTypeOrder: rawOrder,
 		};
 
-		if (shouldPersist || (hasSavedItems && seedVersion < PRESET_SEED_VERSION)) {
+		if (schemaNeedsPersist || namesChanged || orderChanged) {
 			await this.saveSettings();
 		}
 	}

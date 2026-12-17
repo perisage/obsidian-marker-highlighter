@@ -99,7 +99,3 @@ export const COLOR_PALETTE: readonly string[] = [
 	'#e8dccb',
 	'#6b6b6b',
 ];
-
-// Bumping this seeds newly introduced built-in presets into an existing
-// data.json once, without touching the user's customised items or deletions.
-export const PRESET_SEED_VERSION = 4;

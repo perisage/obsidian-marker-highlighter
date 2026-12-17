@@ -8,6 +8,7 @@ import {
 	compareMarkerTypeEntries,
 	groupMarkersByType,
 	moveTypeKey,
+	replaceTreeTypeKey,
 } from '../src/core/grouping';
 import {
 	applyCustomMarkerOrder,
@@ -15,15 +16,17 @@ import {
 } from '../src/core/order';
 import {
 	buildMatcher,
+	deriveMarkerName,
+	ensureUniqueMarkerNames,
 	keywordNeedsSymbolWarning,
 	normalizeKeyword,
 	resolveMatch,
 	validateMarkerKeyword,
+	validateMarkerKeywords,
+	validateMarkerName,
 } from '../src/core/keyword';
 import {
-	BUILTIN_PRESET_KEY_SET,
 	defaultItems,
-	mergeBuiltinPresets,
 	resetBuiltinPresets,
 } from '../src/core/presets';
 import {
@@ -50,10 +53,18 @@ function matches(compiled: ReturnType<typeof buildMatcher>, text: string): strin
 }
 
 function customItem(overrides: Partial<MarkerItem>): MarkerItem {
-	return {
+	const item: MarkerItem = {
 		...normalizeItem({}),
 		preset: false,
 		...overrides,
+	};
+	if (overrides.name === undefined) {
+		item.name = deriveMarkerName(item.keywords);
+	}
+	return {
+		...item,
+		keywords: [...item.keywords],
+		ignoredKeywordWarnings: [...item.ignoredKeywordWarnings],
 	};
 }
 
@@ -65,17 +76,28 @@ describe('built-in preset matcher', () => {
 		expect(matches(matcher, 'todo: fix')).toEqual(['todo:']);
 		expect(matches(matcher, 'Todo: fix')).toEqual(['Todo:']);
 		expect(matches(matcher, '这里TODO: 修复')).toEqual(['TODO:']);
-		expect(matches(matcher, 'Q&A: question')).toEqual(['Q&A:']);
 		for (const keyword of [
+			'TODO:',
+			'TBD:',
+			'TASK:',
 			'FIXME:',
 			'WIP:',
+			'PROGRESS:',
+			'DEBUG:',
+			'HACK:',
+			'XXX:',
 			'BUG:',
+			'Q&A:',
+			'QUESTION:',
 			'NOTE:',
+			'INFO:',
+			'TIP:',
 			'REVIEW:',
 			'DEPRECATED:',
-			'PROGRESS:',
-			'WARN:',
 			'TEST:',
+			'WARN:',
+			'WARNING:',
+			'CAUTION:',
 		]) {
 			expect(matches(matcher, `${keyword} item`)).toEqual([keyword]);
 		}
@@ -90,19 +112,63 @@ describe('built-in preset matcher', () => {
 		expect(matches(matcher, 'TODO：x')).toEqual([]);
 	});
 
-	it('has 11 presets with preset flag and unique case-insensitive keywords', () => {
+	it('has 11 named presets with unique keyword sets', () => {
 		const items = defaultItems();
 		expect(items).toHaveLength(11);
 		expect(items.every((item) => item.preset && item.enabled)).toBe(true);
-		expect(new Set(items.map((item) => item.keyword.toLowerCase())).size).toBe(11);
-		expect(BUILTIN_PRESET_KEY_SET.has('todo:')).toBe(true);
+		expect(items.map((item) => item.name)).toEqual([
+			'TASK',
+			'WIP',
+			'FIXME',
+			'HACK',
+			'BUG',
+			'REVIEW',
+			'TEST',
+			'NOTE',
+			'QUESTION',
+			'WARN',
+			'DEPRECATED',
+		]);
+		expect(
+			Object.fromEntries(items.map((item) => [item.name, item.keywords]))
+		).toEqual({
+			TASK: ['TODO:', 'TBD:', 'TASK:'],
+			WIP: ['WIP:', 'PROGRESS:', 'DEBUG:'],
+			FIXME: ['FIXME:'],
+			HACK: ['HACK:', 'XXX:'],
+			BUG: ['BUG:'],
+			REVIEW: ['REVIEW:'],
+			TEST: ['TEST:'],
+			NOTE: ['NOTE:', 'INFO:', 'TIP:'],
+			QUESTION: ['Q&A:', 'QUESTION:'],
+			WARN: ['WARN:', 'WARNING:', 'CAUTION:'],
+			DEPRECATED: ['DEPRECATED:'],
+		});
+		expect(
+			new Set(items.flatMap((item) => item.keywords.map((k) => k.toLowerCase())).values())
+				.size
+		).toBe(21);
+		const byName = new Map(items.map((item) => [item.name, item]));
+		expect(byName.get('WIP')).toMatchObject({
+			color: '#9be7d8',
+			borderColor: '#2a9d8f',
+			borderWidth: 1,
+			style: 'pill',
+			radius: 999,
+		});
+		expect(byName.get('HACK')).toMatchObject({
+			color: '#e8dccb',
+			borderColor: '#9a7b52',
+			borderWidth: 1,
+			style: 'square',
+		});
 	});
 });
 
 describe('custom keyword matcher', () => {
 	it('matches bare custom keyword without requiring a colon', () => {
 		const matcher = buildMatcher({
-			items: [customItem({ keyword: 'TODO' })],
+			items: [customItem({ keywords: ['TODO'] })],
 		});
 		expect(matches(matcher, 'TODO fix')).toEqual(['TODO']);
 		expect(matches(matcher, 'todo fix')).toEqual(['todo']);
@@ -114,7 +180,10 @@ describe('custom keyword matcher', () => {
 
 	it('prefers longer keywords when both TODO: and TODO are configured', () => {
 		const matcher = buildMatcher({
-			items: [...defaultItems(), customItem({ keyword: 'TODO' })],
+			items: [
+				...defaultItems(),
+				customItem({ keywords: ['TODO'] }),
+			],
 		});
 		expect(matches(matcher, 'TODO: fix')).toEqual(['TODO:']);
 		expect(matches(matcher, 'TODO fix')).toEqual(['TODO']);
@@ -123,8 +192,8 @@ describe('custom keyword matcher', () => {
 	it('applies word-boundary guards only when the keyword edge is a word char', () => {
 		const matcher = buildMatcher({
 			items: [
-				customItem({ keyword: 'NOTE!' }),
-				customItem({ keyword: '@PERI' }),
+				customItem({ keywords: ['NOTE!'] }),
+				customItem({ keywords: ['@PERI'] }),
 			],
 		});
 		expect(matches(matcher, 'xx NOTE!yy')).toEqual(['NOTE!']);
@@ -133,12 +202,32 @@ describe('custom keyword matcher', () => {
 		expect(matches(matcher, 'foo @PERI bar')).toEqual(['@PERI']);
 		expect(matches(matcher, 'foo@PERIbar')).toEqual([]);
 	});
+
+	it('matches any keyword of a multi-keyword marker with shared config', () => {
+		const task = customItem({
+			name: 'Task',
+			keywords: ['TODO:', 'TBD:', 'Task:'],
+			scope: 'line',
+			indicator: 'marker',
+			matchMode: 'word',
+		});
+		const compiled = buildMatcher({ items: [task] });
+		const matched = matches(compiled, 'TODO: one\nTBD: two\nTask: three\nTODO: four');
+		expect(matched).toEqual(['TODO:', 'TBD:', 'Task:', 'TODO:']);
+		const re = new RegExp(compiled.regexp?.source ?? '', 'gim');
+		const found = Array.from('TBD: two'.matchAll(re), (m) => resolveMatch(compiled, m));
+		expect(found[0]?.entry.item.name).toBe('Task');
+		expect(found[0]?.entry.item.keywords).toEqual(['TODO:', 'TBD:', 'Task:']);
+		expect(found[0]?.entry.item.scope).toBe('line');
+		expect(found[0]?.entry.core).toBe('TBD:');
+		expect(found[0]?.matched).toBe('TBD:');
+	});
 });
 
 describe('enhanced matching modes and scopes', () => {
 	it('matches substrings in contains mode', () => {
 		const matcher = buildMatcher({
-			items: [customItem({ keyword: 'TODO', matchMode: 'contains' })],
+			items: [customItem({ keywords: ['TODO'], matchMode: 'contains' })],
 		});
 		expect(matches(matcher, 'MYTODO_LIST and todo')).toEqual(['TODO', 'todo']);
 		expect(matches(matcher, 'no match here')).toEqual([]);
@@ -146,7 +235,7 @@ describe('enhanced matching modes and scopes', () => {
 
 	it('matches only at the start of a line (allowing indentation)', () => {
 		const matcher = buildMatcher({
-			items: [customItem({ keyword: 'TODO:', matchMode: 'line-start' })],
+			items: [customItem({ keywords: ['TODO:'], matchMode: 'line-start' })],
 		});
 		expect(matches(matcher, 'TODO: first')).toEqual(['TODO:']);
 		expect(matches(matcher, '  \tTODO: indented')).toEqual(['TODO:']);
@@ -167,6 +256,8 @@ describe('enhanced matching modes and scopes', () => {
 
 	it('keeps default word matching for legacy items without new fields', () => {
 		const item = normalizeItem({ keyword: 'TODO:' });
+		expect(item.name).toBe('TODO');
+		expect(item.keywords).toEqual(['TODO:']);
 		expect(item.scope).toBe('keyword');
 		expect(item.matchMode).toBe('word');
 		expect(item.indicator).toBe('none');
@@ -194,7 +285,7 @@ describe('enhanced matching modes and scopes', () => {
 		const matcher = buildMatcher({
 			items: [
 				customItem({
-					keyword: 'TODO:',
+					keywords: ['TODO:'],
 					matchMode: 'line-start',
 					scope: 'paragraph',
 					indicator: 'marker',
@@ -213,10 +304,69 @@ describe('enhanced matching modes and scopes', () => {
 	});
 });
 
-describe('keyword validation and styles', () => {
+describe('marker schema normalization and migration', () => {
 	it('normalizes keyword by trimming only', () => {
 		expect(normalizeKeyword('  TODO:  ')).toBe('TODO:');
 		expect(normalizeKeyword(undefined)).toBe('');
+	});
+
+	it('derives marker names from keywords without trailing colons', () => {
+		expect(deriveMarkerName(['FIXME:'])).toBe('FIXME');
+		expect(deriveMarkerName(['Q&A：'])).toBe('Q&A');
+		expect(deriveMarkerName(['  '])).toBe('Marker');
+		expect(deriveMarkerName([])).toBe('Marker');
+	});
+
+	it('migrates legacy single keyword items into name + keywords', () => {
+		const migrated = normalizeItem({
+			keyword: 'FIXME:',
+			color: '#ffffff',
+			borderColor: '#000000',
+			borderWidth: 99,
+			style: 'weird',
+			enabled: false,
+			preset: false,
+			ignoreKeywordWarning: true,
+		});
+		expect(migrated.name).toBe('FIXME');
+		expect(migrated.keywords).toEqual(['FIXME:']);
+		expect(migrated.ignoredKeywordWarnings).toEqual(['fixme:']);
+		expect(migrated.style).toBe('realistic');
+		expect(migrated.borderWidth).toBe(8);
+		expect(migrated.enabled).toBe(false);
+		expect(migrated.preset).toBe(false);
+		expect(normalizeItem(undefined).color).toBe('#b1ffff');
+		expect(normalizeItem(undefined).name).toBe('Marker');
+		expect(normalizeItem(undefined).keywords).toEqual([]);
+		expect(normalizeItem(undefined).ignoredKeywordWarnings).toEqual([]);
+		expect(normalizeStyle('pill')).toBe('pill');
+		expect(clampBorderWidth(-1)).toBe(0);
+		expect(clampBorderWidth('abc')).toBe(0);
+		expect(clampRadius(5000, 8)).toBe(999);
+		expect(clampRadius('abc', 8)).toBe(8);
+	});
+
+	it('normalizes multi-keyword items and dedupes case-insensitively', () => {
+		const item = normalizeItem({
+			name: '  Task  ',
+			keywords: ['TODO:', 'tbd:', 'todo:', '  ', 'Task:'],
+			ignoredKeywordWarnings: ['TBD:', 'tbd:', '  '],
+		});
+		expect(item.name).toBe('Task');
+		expect(item.keywords).toEqual(['TODO:', 'tbd:', 'Task:']);
+		expect(item.ignoredKeywordWarnings).toEqual(['tbd:']);
+		expect(normalizeItem({ keywords: ['Q&A:'] }).name).toBe('Q&A');
+	});
+
+	it('makes migrated marker names unique with suffixes', () => {
+		const items = [
+			normalizeItem({ keyword: 'TODO:' }),
+			normalizeItem({ keyword: 'TODO' }),
+			normalizeItem({ name: 'todo', keywords: ['TODO!'] }),
+		];
+		expect(ensureUniqueMarkerNames(items)).toBe(true);
+		expect(items.map((item) => item.name)).toEqual(['TODO', 'TODO (2)', 'todo (3)']);
+		expect(ensureUniqueMarkerNames(items)).toBe(false);
 	});
 
 	it('warns only when keyword ends with a letter, number or underscore', () => {
@@ -237,38 +387,14 @@ describe('keyword validation and styles', () => {
 		}
 	});
 
-	it('normalizes items with defaults and preserves flags', () => {
-		const parsed = normalizeItem({
-			keyword: 'todo',
-			color: '#ffffff',
-			borderColor: '#000000',
-			borderWidth: 99,
-			style: 'weird',
-			enabled: false,
-			preset: false,
-			ignoreKeywordWarning: true,
-		});
-		expect(parsed.style).toBe('realistic');
-		expect(parsed.borderWidth).toBe(8);
-		expect(parsed.enabled).toBe(false);
-		expect(parsed.preset).toBe(false);
-		expect(parsed.ignoreKeywordWarning).toBe(true);
-		expect(normalizeItem({ keyword: 'todo' }).ignoreKeywordWarning).toBe(false);
-		expect(normalizeItem(undefined).color).toBe('#b1ffff');
-		expect(normalizeStyle('pill')).toBe('pill');
-		expect(clampBorderWidth(-1)).toBe(0);
-		expect(clampBorderWidth('abc')).toBe(0);
-		expect(clampRadius(5000, 8)).toBe(999);
-		expect(clampRadius('abc', 8)).toBe(8);
-	});
-
 	it('computes contrast text and inline style', () => {
 		expect(contrastText('#b1ffff')).toBe('#141414');
 		expect(contrastText('#6b6b6b')).toBe('#f7f7f7');
 		expect(contrastText('not-a-color')).toBe('#141414');
 		const style = buildInlineStyle(
 			normalizeItem({
-				keyword: 'TEST:',
+				name: 'Test',
+				keywords: ['TEST:'],
 				color: '#e0f78f',
 				borderColor: '#8ba31e',
 				borderWidth: 1,
@@ -283,76 +409,18 @@ describe('keyword validation and styles', () => {
 	});
 });
 
-describe('preset migration', () => {
-	it('seeds missing presets without touching custom items or deletions', () => {
-		const existing: MarkerItem[] = [
-			customItem({ keyword: 'CUSTOM:', color: '#ffffff' }),
-			normalizeItem({ keyword: 'BUG:', color: '#ffb3b3', borderColor: '#c53030', borderWidth: 1.5, style: 'square', enabled: false, preset: true }),
-		];
-		const { items, changed } = mergeBuiltinPresets(existing);
-		expect(changed).toBe(true);
-		expect(items.find((item) => item.keyword === 'CUSTOM:')).toBe(existing[0]);
-		expect(items.find((item) => item.keyword === 'BUG:')?.enabled).toBe(false);
-		expect(items).toHaveLength(12);
-	});
-
-	it('upgrades untouched legacy FIXME/WIP styling but keeps user edits', () => {
-		const legacyFixme = normalizeItem({
-			keyword: 'FIXME:',
-			color: '#fdbfff',
-			borderColor: '#b070b4',
-			borderWidth: 0,
-			style: 'realistic',
-			enabled: false,
-			preset: true,
-		});
-		const legacyWip = normalizeItem({
-			keyword: 'WIP:',
-			color: '#f24b4b',
-			borderColor: '#9e2d2d',
-			borderWidth: 0,
-			style: 'realistic',
-			enabled: true,
-			preset: true,
-		});
-		const customWip = normalizeItem({
-			keyword: 'WIP:',
-			color: '#123456',
-			borderColor: '#abcdef',
-			borderWidth: 0,
-			style: 'realistic',
-			enabled: true,
-			preset: true,
-		});
-		const { items } = mergeBuiltinPresets([legacyFixme, legacyWip]);
-		const fixme = items.find((item) => item.keyword === 'FIXME:');
-		expect(fixme?.borderWidth).toBe(1);
-		expect(fixme?.enabled).toBe(false);
-		expect(items.find((item) => item.keyword === 'WIP:')?.style).toBe('pill');
-		const edited = mergeBuiltinPresets([customWip]).items.find(
-			(item) => item.keyword === 'WIP:'
-		);
-		expect(edited?.color).toBe('#123456');
-	});
-
-	it('does not duplicate case variants', () => {
-		const { items, changed } = mergeBuiltinPresets(
-			defaultItems().map((item) => ({ ...item, keyword: item.keyword.toLowerCase() }))
-		);
-		expect(changed).toBe(false);
-		expect(items).toHaveLength(11);
-	});
-
+describe('preset reset', () => {
 	it('resets presets to defaults while preserving custom markers', () => {
-		const firstCustom = customItem({ keyword: 'FIRST:', color: '#111111' });
+		const firstCustom = customItem({ keywords: ['FIRST:'], color: '#111111' });
 		const secondCustom = customItem({
-			keyword: 'SECOND:',
+			keywords: ['SECOND:'],
 			color: '#222222',
 			enabled: false,
-			ignoreKeywordWarning: true,
+			ignoredKeywordWarnings: ['second'],
 		});
 		const editedPreset = normalizeItem({
-			keyword: 'TODO:',
+			name: 'Todo',
+			keywords: ['TODO:'],
 			color: '#000000',
 			borderColor: '#000000',
 			borderWidth: 4,
@@ -360,8 +428,15 @@ describe('preset migration', () => {
 			enabled: false,
 			preset: true,
 		});
-		const deletedPresets = defaultItems().filter((item) => item.keyword !== 'WIP:');
-		const reset = resetBuiltinPresets([editedPreset, firstCustom, ...deletedPresets, secondCustom]);
+		const deletedPresets = defaultItems().filter(
+			(item) => !item.keywords.includes('WIP:')
+		);
+		const reset = resetBuiltinPresets([
+			editedPreset,
+			firstCustom,
+			...deletedPresets,
+			secondCustom,
+		]);
 		const presets = reset.filter((item) => item.preset === true);
 		const customs = reset.filter((item) => item.preset !== true);
 
@@ -369,6 +444,26 @@ describe('preset migration', () => {
 		expect(customs).toEqual([firstCustom, secondCustom]);
 		expect(customs[1]).toBe(secondCustom);
 		expect(reset).toHaveLength(13);
+	});
+
+	it('keeps custom-owned keywords out of reset presets', () => {
+		const customTbd = customItem({ name: 'TBD', keywords: ['TBD:'] });
+		const reset = resetBuiltinPresets([customTbd]);
+		expect(reset).toHaveLength(12);
+		expect(reset.find((item) => item.name === 'TASK')?.keywords).toEqual([
+			'TODO:',
+			'TASK:',
+		]);
+		expect(reset.filter((item) => item.preset !== true)).toEqual([customTbd]);
+
+		const customHack = customItem({
+			name: 'MyHack',
+			keywords: ['HACK:', 'XXX:'],
+		});
+		const skipped = resetBuiltinPresets([customHack]);
+		expect(skipped).toHaveLength(11);
+		expect(skipped.some((item) => item.name === 'HACK')).toBe(false);
+		expect(skipped.filter((item) => item.preset === true)).toHaveLength(10);
 	});
 });
 
@@ -403,51 +498,93 @@ describe('Marker Tree collection and grouping', () => {
 			'Heading one',
 			'Heading two',
 		]);
-		expect(tree.groups[0]?.items.map((item) => item.matched)).toEqual(['TODO:', 'FIXME:']);
+		expect(tree.groups[0]?.items.map((item) => item.matched)).toEqual([
+			'TODO:',
+			'FIXME:',
+		]);
 		expect(tree.groups[1]?.items.map((item) => item.rest)).toEqual(['and', 'same line']);
 		expect(tree.groups[1]?.items[0]?.summary).toBe('and');
 	});
 
-	it('groups by type with saved order and legacy colon-less keys', () => {
+	it('groups by marker name with exact saved order keys', () => {
 		const compiled = buildMatcher({ items: defaultItems() });
 		const tree = collectMarkersFromText(
 			'TODO: a\nFIXME: b\nWIP: c\nTEST: d\n',
 			compiled
 		);
-		const grouped = groupMarkersByType(tree, compiled, ['WIP', 'TEST:']);
+		const grouped = groupMarkersByType(tree, compiled, ['WIP', 'TEST']);
 		expect(grouped.map((group) => group.key)).toEqual([
-			'WIP:',
-			'TEST:',
-			'FIXME:',
-			'TODO:',
+			'WIP',
+			'TEST',
+			'FIXME',
+			'TASK',
 		]);
-		expect(compareMarkerTypeEntries({ key: 'BUG:' }, { key: 'fixme:' })).toBeLessThan(0);
+		const legacyKey = groupMarkersByType(tree, compiled, ['WIP', 'TEST:']);
+		expect(legacyKey.map((group) => group.key)).toEqual([
+			'WIP',
+			'FIXME',
+			'TASK',
+			'TEST',
+		]);
+		expect(compareMarkerTypeEntries({ key: 'BUG' }, { key: 'fixme' })).toBeLessThan(
+			0
+		);
+	});
+
+	it('merges all keywords of a marker into one type group', () => {
+		const task = customItem({
+			name: 'Task',
+			keywords: ['TODO:', 'TBD:', 'Task:'],
+		});
+		const compiled = buildMatcher({ items: [task] });
+		const tree = collectMarkersFromText(
+			'TODO: one\nTBD: two\nTask: three\n',
+			compiled
+		);
+		const grouped = groupMarkersByType(tree, compiled, []);
+		expect(grouped).toHaveLength(1);
+		expect(grouped[0]?.key).toBe('Task');
+		expect(grouped[0]?.items.map((item) => item.matched)).toEqual([
+			'TODO:',
+			'TBD:',
+			'Task:',
+		]);
+	});
+
+	it('renames saved type order keys when a marker is renamed', () => {
+		expect(
+			replaceTreeTypeKey(['WIP', 'Task', 'TODO'], 'Task', 'Work')
+		).toEqual(['WIP', 'Work', 'TODO']);
+		expect(
+			replaceTreeTypeKey(['WIP', 'Task'], 'Task', 'wip')
+		).toEqual(['WIP']);
 	});
 
 	it('moves type keys before or after the drop target', () => {
-		expect(moveTypeKey(['TODO:', 'FIXME:', 'WIP:'], 'WIP:', 'TODO:', true)).toEqual([
-			'WIP:',
-			'TODO:',
-			'FIXME:',
+		expect(moveTypeKey(['TODO', 'FIXME', 'WIP'], 'WIP', 'TODO', true)).toEqual([
+			'WIP',
+			'TODO',
+			'FIXME',
 		]);
-		expect(moveTypeKey(['TODO:', 'FIXME:', 'WIP:'], 'TODO:', 'WIP:', false)).toEqual([
-			'FIXME:',
-			'WIP:',
-			'TODO:',
+		expect(moveTypeKey(['TODO', 'FIXME', 'WIP'], 'TODO', 'WIP', false)).toEqual([
+			'FIXME',
+			'WIP',
+			'TODO',
 		]);
-		expect(moveTypeKey(['TODO:', 'FIXME:'], 'TODO:', 'TODO:', true)).toEqual([
-			'TODO:',
-			'FIXME:',
+		expect(moveTypeKey(['TODO', 'FIXME'], 'TODO', 'TODO', true)).toEqual([
+			'TODO',
+			'FIXME',
 		]);
 	});
 });
 
-
-describe('marker keyword validation', () => {
-	const items = [
-		customItem({ keyword: 'TODO:' }),
-		customItem({ keyword: 'SHIP:' }),
-	];
+describe('marker keyword and name validation', () => {
+	const task = customItem({
+		name: 'Task',
+		keywords: ['TODO:', 'TBD:'],
+	});
+	const ship = customItem({ name: 'Ship', keywords: ['SHIP:'] });
+	const items = [task, ship];
 
 	it('requires a non-empty, non-whitespace keyword', () => {
 		expect(validateMarkerKeyword('', items)).toBe('empty');
@@ -455,24 +592,67 @@ describe('marker keyword validation', () => {
 		expect(validateMarkerKeyword(undefined, items)).toBe('empty');
 	});
 
-	it('rejects duplicate keywords case-insensitively', () => {
+	it('rejects duplicate keywords case-insensitively across all keywords', () => {
 		expect(validateMarkerKeyword('todo:', items)).toBe('duplicate');
 		expect(validateMarkerKeyword(' SHIP: ', items)).toBe('duplicate');
+		expect(validateMarkerKeyword('TBD:', items, ship)).toBe('duplicate');
+	});
+
+	it('catches duplicates inside the same marker through siblingKeywords', () => {
+		expect(
+			validateMarkerKeyword('tbd:', [], undefined, ['TODO:', 'TBD:'])
+		).toBe('duplicate');
+		expect(
+			validateMarkerKeyword('NEW:', [], undefined, ['TODO:', 'TBD:'])
+		).toBeNull();
 	});
 
 	it('allows a new unique keyword and ignores the marker being edited', () => {
 		expect(validateMarkerKeyword('SHIP2:', items)).toBeNull();
-		expect(validateMarkerKeyword('ship:', items, items[1])).toBeNull();
-		expect(validateMarkerKeyword('todo:', items, items[1])).toBe('duplicate');
+		expect(validateMarkerKeyword('ship:', items, ship)).toBeNull();
+		const work = customItem({ name: 'Work', keywords: ['TODO:'] });
+		expect(validateMarkerKeyword('ship:', items, work)).toBe('duplicate');
+		expect(validateMarkerKeyword('fresh:', items, work)).toBeNull();
+	});
+
+	it('reports per-keyword problems with owners', () => {
+		const problems = validateMarkerKeywords(
+			['TODO:', 'tbd:', 'SHIP:'],
+			items
+		);
+		expect(problems.map((problem) => [problem.index, problem.reason])).toEqual([
+			[0, 'duplicate-other'],
+			[1, 'duplicate-other'],
+			[2, 'duplicate-other'],
+		]);
+		expect(problems[0]?.ownerName).toBe('Task');
+		expect(problems[2]?.ownerName).toBe('Ship');
+		expect(validateMarkerKeywords(['x:', 'X:'], []).map((p) => p.reason)).toEqual([
+			'duplicate-own',
+			'duplicate-own',
+		]);
+		const newItemProblems = validateMarkerKeywords(['', 'NEW:'], []);
+		expect(newItemProblems).toEqual([
+			{ index: 0, keyword: '', reason: 'empty' },
+		]);
+	});
+
+	it('requires unique non-empty marker names case-insensitively', () => {
+		expect(validateMarkerName('', items)).toBe('empty');
+		expect(validateMarkerName('   ', items)).toBe('empty');
+		expect(validateMarkerName('task', items)).toBe('duplicate');
+		expect(validateMarkerName(' Task ', items, ship)).toBe('duplicate');
+		expect(validateMarkerName('Relation', items, task)).toBeNull();
+		expect(validateMarkerName('Task', items, task)).toBeNull();
 	});
 });
 
 describe('custom marker ordering', () => {
 	it('moves custom markers before or after another while preserving preset slots', () => {
-		const a = customItem({ keyword: 'A:' });
-		const b = customItem({ keyword: 'B:' });
-		const c = customItem({ keyword: 'C:' });
-		const preset = { ...customItem({ keyword: 'TODO:' }), preset: true };
+		const a = customItem({ keywords: ['A:'] });
+		const b = customItem({ keywords: ['B:'] });
+		const c = customItem({ keywords: ['C:'] });
+		const preset = { ...customItem({ keywords: ['TODO:'] }), preset: true };
 		const items = [a, preset, b, c];
 		expect(moveCustomMarker(items, c, a, true)).toBe(true);
 		expect(items).toEqual([c, preset, a, b]);
@@ -485,10 +665,10 @@ describe('custom marker ordering', () => {
 	});
 
 	it('applies a complete custom order while preserving preset slots', () => {
-		const a = customItem({ keyword: 'A:' });
-		const b = customItem({ keyword: 'B:' });
-		const c = customItem({ keyword: 'C:' });
-		const preset = { ...customItem({ keyword: 'TODO:' }), preset: true };
+		const a = customItem({ keywords: ['A:'] });
+		const b = customItem({ keywords: ['B:'] });
+		const c = customItem({ keywords: ['C:'] });
+		const preset = { ...customItem({ keywords: ['TODO:'] }), preset: true };
 		const items = [a, preset, b, c];
 		expect(applyCustomMarkerOrder(items, [c, a, b])).toBe(true);
 		expect(items).toEqual([c, preset, a, b]);

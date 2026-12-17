@@ -7,10 +7,14 @@ import {
 	type SettingDefinitionItem,
 } from 'obsidian';
 import { MAX_RADIUS, MIN_RADIUS } from '../core/constants';
+import { replaceTreeTypeKey } from '../core/grouping';
 import {
+	deriveMarkerName,
 	keywordNeedsSymbolWarning,
 	normalizeKeyword,
-	validateMarkerKeyword,
+	normalizeKeywordList,
+	validateMarkerKeywords,
+	validateMarkerName,
 } from '../core/keyword';
 import { applyCustomMarkerOrder } from '../core/order';
 import { resetBuiltinPresets } from '../core/presets';
@@ -100,7 +104,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		return [
 			{
 				name: 'Marker Highlighter',
-				desc: 'Highlight keywords in notes without changing the text. Each marker has its own keyword, background color, border, style preset, highlight area, match rule and left indicator.',
+				desc: 'Highlight keywords in notes without changing the text. Each marker has its own name and keywords, background color, border, style preset, highlight area, match rule and left indicator.',
 				aliases: [
 					'Custom markers',
 					'Built-in presets',
@@ -146,7 +150,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		const headerRow = containerEl.createDiv({ cls: 'cc-settings-header' });
 		headerRow.createEl('p', {
 			cls: 'setting-item-description',
-			text: 'Highlight keywords in notes without changing the text. Each marker has its own keyword, background color, border, style preset, highlight area, match rule and left indicator.',
+			text: 'Highlight keywords in notes without changing the text. Each marker has its own name and keywords, background color, border, style preset, highlight area, match rule and left indicator.',
 		});
 		const loadedVersion =
 			this.plugin && this.plugin.manifest ? this.plugin.manifest.version : '';
@@ -273,7 +277,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			new ConfirmModal(this.app, {
 				title: 'Reset built-in presets?',
 				message:
-					'This restores all 11 built-in presets to their default keywords, styles, background colors, borders and enabled state. Any changes you made to built-in presets will be discarded. Your custom markers are kept.',
+					'This restores all built-in presets to their default names, keywords, styles, background colors, borders and enabled state. Any changes you made to built-in presets will be discarded. Your custom markers are kept.',
 				confirmLabel: 'Reset to Defaults',
 				onConfirm: () => {
 					this.clearPresetDrafts();
@@ -605,6 +609,14 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		}
 	}
 
+	private cloneMarkerItem(item: MarkerItem): MarkerItem {
+		return {
+			...item,
+			keywords: [...item.keywords],
+			ignoredKeywordWarnings: [...item.ignoredKeywordWarnings],
+		};
+	}
+
 	private handleAddMarker(): void {
 		this.closeColorPopover();
 		this.collapsedSections.custom = false;
@@ -616,10 +628,12 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			return;
 		}
 		const blankExisting = this.plugin.settings.items.find(
-			(item) => item.preset !== true && normalizeKeyword(item.keyword) === ''
+			(item) =>
+				item.preset !== true &&
+				item.keywords.length === 0
 		);
 		if (blankExisting) {
-			this.editDrafts.set(blankExisting, { ...blankExisting });
+			this.editDrafts.set(blankExisting, this.cloneMarkerItem(blankExisting));
 			const existingIndex = this.plugin.settings.items.indexOf(blankExisting);
 			this.rerender();
 			this.revealAndFocusCard(`.cc-setting-card[data-index="${existingIndex}"]`);
@@ -627,7 +641,8 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		}
 
 		this.pendingDraft = {
-			keyword: '',
+			name: '',
+			keywords: [],
 			color: '#fff3a3',
 			borderColor: '#9a8a3c',
 			borderWidth: 0,
@@ -638,7 +653,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			indicator: 'none',
 			enabled: true,
 			preset: false,
-			ignoreKeywordWarning: false,
+			ignoredKeywordWarnings: [],
 		};
 		this.rerender();
 		this.revealAndFocusCard('[data-draft="true"]');
@@ -651,10 +666,10 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		if (typeof card.scrollIntoView === 'function') {
 			card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 		}
-		const keywordInput = card.querySelector<HTMLInputElement>(
-			'.cc-keyword-field input'
+		const focusTarget = card.querySelector<HTMLInputElement>(
+			'.cc-name-field input, .cc-keyword-add-input'
 		);
-		if (keywordInput) keywordInput.focus({ preventScroll: true });
+		if (focusTarget) focusTarget.focus({ preventScroll: true });
 	}
 
 	renderItem(
@@ -673,7 +688,9 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 		const locked = !editing;
 		// Editing cards work on a draft copy so nothing is applied until Save.
 		const working: MarkerItem =
-			editing && !draft ? this.editDrafts.get(item) ?? { ...item } : item;
+			editing && !draft
+				? this.editDrafts.get(item) ?? this.cloneMarkerItem(item)
+				: item;
 		// Presets can only be edited per card after Edit Presets is enabled.
 		const canEdit = isCustom || presetUnlocked;
 		const canDelete = isCustom || presetUnlocked;
@@ -687,7 +704,11 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			card.setAttribute('data-index', String(index));
 		}
 
-		/* ---- Row 1: drag handle + keyword + edit/save + enable switch + delete ---- */
+		let syncValidation: (() => void) | null = null;
+		let syncKeywordWarning: (() => void) | null = null;
+		let flushAddInput: (() => boolean) | null = null;
+
+		/* ---- Row 1: drag handle + name + edit/save + enable switch + delete ---- */
 		const headRow = card.createDiv({ cls: 'cc-keyword-row' });
 
 		if (isCustom && !draft) {
@@ -704,29 +725,23 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			this.attachCustomDrag(card, dragHandle);
 		}
 
-		const keywordField = headRow.createDiv({ cls: 'cc-keyword-field' });
-		keywordField.createDiv({ cls: 'cc-field-label', text: 'Keyword' });
-		const keywordInput = keywordField.createEl('input', {
-			cls: 'cc-text-input',
-			attr: { type: 'text', placeholder: 'e.g. TODO:', spellcheck: 'false' },
+		const nameField = headRow.createDiv({ cls: 'cc-name-field' });
+		nameField.createDiv({ cls: 'cc-field-label', text: 'Name' });
+		const nameInput = nameField.createEl('input', {
+			cls: 'cc-text-input cc-name-input',
+			attr: { type: 'text', placeholder: 'Task', spellcheck: 'false' },
 		});
-		keywordInput.value = working.keyword;
-		keywordInput.disabled = locked;
-		let syncKeywordWarning: (() => void) | null = null;
-		let syncKeywordValidation: (() => void) | null = null;
+		nameInput.value = working.name;
+		nameInput.disabled = locked;
 		if (locked) {
-			keywordInput.title = canEdit
-				? 'Click Edit to change this marker'
+			nameInput.title = canEdit
+				? 'Click Edit to rename this marker'
 				: 'Preset locked — click Edit Presets to enable editing';
 		} else {
-			keywordInput.addEventListener('input', () => {
+			nameInput.addEventListener('input', () => {
 				this.closeColorPopover();
-				working.keyword = keywordInput.value;
-				// Editing the keyword clears an earlier "Ignore" acknowledgement
-				// so the warning is re-evaluated for the new value.
-				if (working.ignoreKeywordWarning) working.ignoreKeywordWarning = false;
-				syncKeywordWarning?.();
-				syncKeywordValidation?.();
+				working.name = nameInput.value;
+				syncValidation?.();
 			});
 		}
 
@@ -754,36 +769,69 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			this.closeColorPopover();
 			if (!editing) {
 				if (!canEdit) return;
-				this.editDrafts.set(item, { ...item });
+				this.editDrafts.set(item, this.cloneMarkerItem(item));
 				this.rerender();
 				this.revealAndFocusCard(`.cc-setting-card[data-index="${index}"]`);
 				return;
 			}
+			if (flushAddInput && !flushAddInput()) {
+				syncValidation?.();
+				return;
+			}
 			const currentItem = draft ? undefined : item;
-			const issue = validateMarkerKeyword(
-				working.keyword,
+			const nameIssue = validateMarkerName(
+				working.name,
 				this.plugin.settings.items,
 				currentItem
 			);
-			if (issue) {
-				syncKeywordValidation?.();
-				keywordInput.focus();
+			const keywordProblems = validateMarkerKeywords(
+				working.keywords,
+				this.plugin.settings.items,
+				currentItem
+			);
+			if (
+				nameIssue ||
+				working.keywords.length === 0 ||
+				keywordProblems.length > 0
+			) {
+				syncValidation?.();
+				if (nameIssue) {
+					nameInput.focus();
+				} else {
+					const addInput = card.querySelector<HTMLInputElement>(
+						'.cc-keyword-add-input'
+					);
+					addInput?.focus();
+				}
 				return;
 			}
-			const normalized = normalizeKeyword(working.keyword);
+			working.name = normalizeKeyword(working.name);
+			working.keywords = normalizeKeywordList(working.keywords);
+			const activeKeywords = new Set(
+				working.keywords.map((keyword) => keyword.toLowerCase())
+			);
+			working.ignoredKeywordWarnings = working.ignoredKeywordWarnings.filter(
+				(keyword) => activeKeywords.has(keyword)
+			);
 			if (draft) {
-				const committed: MarkerItem = {
+				const committed = this.cloneMarkerItem({
 					...working,
-					keyword: normalized,
 					preset: false,
-				};
+				});
 				this.pendingDraft = null;
 				// The newest marker always appears at the top of the list.
 				this.plugin.settings.items.unshift(committed);
 			} else {
-				working.keyword = normalized;
-				Object.assign(item, working);
+				const oldName = item.name;
+				Object.assign(item, this.cloneMarkerItem(working));
 				this.editDrafts.delete(item);
+				if (normalizeKeyword(oldName) !== working.name) {
+					this.plugin.settings.treeTypeOrder = replaceTreeTypeKey(
+						this.plugin.settings.treeTypeOrder,
+						oldName,
+						working.name
+					);
+				}
 			}
 			this.plugin.scheduleRefresh();
 			this.rerender();
@@ -832,7 +880,7 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			setIcon(deleteBtn, 'trash-2');
 			deleteBtn.addEventListener('click', () => {
 				this.closeColorPopover();
-				const label = normalizeKeyword(item.keyword) || 'unsaved marker';
+				const label = normalizeKeyword(item.name) || 'unsaved marker';
 				const message = draft
 					? 'Discard this new marker? It has not been saved yet.'
 					: preset
@@ -878,89 +926,325 @@ export class MarkerHighlighterSettingTab extends PluginSettingTab {
 			});
 		}
 
-		// Inline validation for markers being edited (empty or duplicate
-		// keyword). The red outline stays until the value is valid.
+		/* ---- Keywords: chip list + add editor ---- */
+		const keywordsField = card.createDiv({ cls: 'cc-keywords-field' });
+		const keywordsHead = keywordsField.createDiv({ cls: 'cc-keywords-head' });
+		const keywordsLabelRow = keywordsHead.createDiv({
+			cls: 'cc-keywords-label-row',
+		});
+		keywordsLabelRow.createDiv({ cls: 'cc-field-label', text: 'Keywords' });
+		const chipsEl = keywordsField.createDiv({ cls: 'cc-keyword-chips' });
+
+		let addInput: HTMLInputElement | null = null;
+		let addErrorMessage = '';
+		let renderChips: (() => void) | null = null;
+
+		const removeKeyword = (removeIndex: number): void => {
+			const removed = working.keywords[removeIndex];
+			if (removed === undefined) return;
+			working.keywords.splice(removeIndex, 1);
+			const key = normalizeKeyword(removed).toLowerCase();
+			working.ignoredKeywordWarnings = working.ignoredKeywordWarnings.filter(
+				(entry) => entry !== key
+			);
+			addErrorMessage = '';
+			renderChips?.();
+			syncValidation?.();
+			syncKeywordWarning?.();
+		};
+
+		renderChips = () => {
+			chipsEl.empty();
+			const currentItem = draft ? undefined : item;
+			const problems = editing
+				? validateMarkerKeywords(
+					working.keywords,
+					this.plugin.settings.items,
+					currentItem
+				)
+				: [];
+			const problemByIndex = new Map(
+				problems.map((problem) => [problem.index, problem])
+			);
+			if (working.keywords.length === 0) {
+				chipsEl.createSpan({
+					cls: 'cc-keyword-empty',
+					text: locked
+						? 'No keywords'
+						: 'No keywords yet — add one below.',
+				});
+				return;
+			}
+			working.keywords.forEach((rawKeyword, keywordIndex) => {
+				const keyword = normalizeKeyword(rawKeyword);
+				const chip = chipsEl.createSpan({
+					cls: `cc-keyword-chip${locked ? ' is-static' : ''}`,
+				});
+				const problem = problemByIndex.get(keywordIndex);
+				if (problem) {
+					chip.addClass('is-invalid');
+					chip.setAttribute(
+						'title',
+						problem.reason === 'empty'
+							? 'Keyword cannot be empty.'
+							: problem.reason === 'duplicate-own'
+								? 'Duplicate keyword in this marker.'
+								: `Keyword \u201c${problem.keyword}\u201d is already used by ${problem.ownerName ? `marker \u201c${problem.ownerName}\u201d` : 'another marker'}.`
+					);
+				}
+				chip.createSpan({
+					cls: 'cc-keyword-chip-text',
+					text: keyword || '(empty)',
+				});
+				if (!locked) {
+					const removeBtn = chip.createEl('button', {
+						cls: 'cc-keyword-chip-remove',
+						text: '\u00d7',
+						attr: {
+							type: 'button',
+							'aria-label': `Remove keyword ${keyword}`,
+							title: 'Remove keyword',
+						},
+					});
+					removeBtn.addEventListener('click', (event) => {
+						event.preventDefault();
+						event.stopPropagation();
+						this.closeColorPopover();
+						removeKeyword(keywordIndex);
+					});
+				}
+			});
+		};
+
+		renderChips();
+
+		if (!locked) {
+			const addRow = keywordsHead.createDiv({ cls: 'cc-keyword-add-row' });
+			addInput = addRow.createEl('input', {
+				cls: 'cc-text-input cc-keyword-add-input',
+				attr: { type: 'text', placeholder: 'Add keyword…', spellcheck: 'false' },
+			});
+			const addBtn = addRow.createEl('button', {
+				cls: 'cc-keyword-add-btn',
+				text: 'Add',
+				attr: {
+					type: 'button',
+					'aria-label': 'Add keyword',
+					title: 'Add keyword to this marker',
+				},
+			});
+
+			const addKeywordsFromInput = (): boolean => {
+				if (!addInput) return true;
+				const raw = addInput.value;
+				const parts = raw
+					.split(/[,，\n]+/)
+					.map((part) => normalizeKeyword(part))
+					.filter(Boolean);
+				if (parts.length === 0) {
+					addInput.value = '';
+					addErrorMessage = '';
+					syncValidation?.();
+					return true;
+				}
+				let added = false;
+				let duplicateMessage = '';
+				for (const part of parts) {
+					if (
+						working.keywords.some(
+							(existing) => existing.toLowerCase() === part.toLowerCase()
+						)
+					) {
+						duplicateMessage = `Keyword \u201c${part}\u201d is already in this marker.`;
+						continue;
+					}
+					working.keywords.push(part);
+					added = true;
+					if (!normalizeKeyword(working.name)) {
+						working.name = deriveMarkerName([part]);
+						nameInput.value = working.name;
+					}
+				}
+				if (!added) {
+					addErrorMessage =
+						duplicateMessage || 'Enter a keyword to add.';
+					syncValidation?.();
+					return false;
+				}
+				addInput.value = '';
+				addErrorMessage = '';
+				renderChips?.();
+				syncValidation?.();
+				syncKeywordWarning?.();
+				return true;
+			};
+
+			addInput.addEventListener('input', () => {
+				this.closeColorPopover();
+				addErrorMessage = '';
+				syncValidation?.();
+			});
+			addBtn.addEventListener('click', () => {
+				this.closeColorPopover();
+				if (addKeywordsFromInput()) addInput?.focus();
+			});
+			addInput.addEventListener('keydown', (event) => {
+				if (event.key !== 'Enter') return;
+				event.preventDefault();
+				if (addKeywordsFromInput()) addInput?.focus();
+			});
+			flushAddInput = () => {
+				if (!addInput || !addInput.value.trim()) return true;
+				return addKeywordsFromInput();
+			};
+		}
+
+		// Inline validation for markers being edited (name, empty list or
+		// duplicate keywords). Red outlines stay until all values are valid.
 		const keywordErrorEl = card.createDiv({
 			cls: 'cc-keyword-error',
 			attr: { role: 'alert' },
 		});
-		syncKeywordValidation = () => {
+		syncValidation = () => {
 			if (!editing) {
-				keywordInput.classList.remove('is-invalid');
-				keywordErrorEl.classList.remove('is-visible');
+				nameInput.removeClass('is-invalid');
+				nameInput.removeAttribute('aria-invalid');
+				keywordsField.removeClass('is-invalid');
+				if (addInput) {
+					addInput.removeClass('is-invalid');
+					addInput.removeAttribute('aria-invalid');
+				}
+				keywordErrorEl.removeClass('is-visible');
+				keywordErrorEl.setText('');
 				return;
 			}
 			const currentItem = draft ? undefined : item;
-			const issue = validateMarkerKeyword(
-				working.keyword,
+			const nameIssue = validateMarkerName(
+				working.name,
 				this.plugin.settings.items,
 				currentItem
 			);
-			const invalid = issue !== null;
-			keywordInput.toggleClass('is-invalid', invalid);
-			keywordInput.setAttribute('aria-invalid', String(invalid));
-			keywordErrorEl.toggleClass('is-visible', invalid);
-			if (issue === 'empty') {
-				keywordErrorEl.setText('Enter a keyword for this marker.');
-			} else if (issue === 'duplicate') {
-				keywordErrorEl.setText(
-					`Keyword “${normalizeKeyword(working.keyword)}” is already used by another marker.`
-				);
+			const noKeywords = working.keywords.length === 0;
+			const problems = validateMarkerKeywords(
+				working.keywords,
+				this.plugin.settings.items,
+				currentItem
+			);
+			const nameInvalid = nameIssue !== null;
+			const keywordsInvalid = noKeywords || problems.length > 0;
+			nameInput.toggleClass('is-invalid', nameInvalid);
+			nameInput.setAttribute('aria-invalid', String(nameInvalid));
+			keywordsField.toggleClass('is-invalid', keywordsInvalid);
+			const addInvalid = Boolean(addErrorMessage && addInput?.value.trim());
+			if (addInput) {
+				addInput.toggleClass('is-invalid', addInvalid);
+				addInput.setAttribute('aria-invalid', String(addInvalid));
 			}
+			let message = '';
+			if (nameIssue === 'empty') {
+				message = 'Enter a name for this marker.';
+			} else if (nameIssue === 'duplicate') {
+				message = `Name \u201c${normalizeKeyword(working.name)}\u201d is already used by another marker.`;
+			} else if (noKeywords) {
+				message = 'Add at least one keyword for this marker.';
+			} else if (problems.length > 0) {
+				const problem = problems[0];
+				if (!problem) {
+					// Unreachable guard for strict indexed access.
+				} else if (problem.reason === 'empty') {
+					message = 'Enter a keyword or remove the empty entry.';
+				} else if (problem.reason === 'duplicate-own') {
+					message = `Keyword \u201c${problem.keyword}\u201d is duplicated in this marker.`;
+				} else {
+					message = `Keyword \u201c${problem.keyword}\u201d is already used by ${problem.ownerName ? `marker \u201c${problem.ownerName}\u201d` : 'another marker'}.`;
+				}
+			} else if (addErrorMessage) {
+				message = addErrorMessage;
+			}
+			keywordErrorEl.toggleClass('is-visible', Boolean(message));
+			keywordErrorEl.setText(message);
 		};
-		syncKeywordValidation();
+		syncValidation();
 
-		/* ---- Keyword delimiter warning (editable items only) ---- */
+		/* ---- Keyword delimiter warnings (editable items only) ---- */
 		if (!locked) {
 			const warningEl = card.createDiv({
 				cls: 'cc-keyword-warning',
 				attr: { role: 'status', 'aria-live': 'polite' },
 			});
-			const warningIcon = warningEl.createSpan({ cls: 'cc-keyword-warning-icon' });
-			setIcon(warningIcon, 'alert-triangle');
-			const warningText = warningEl.createSpan({ cls: 'cc-keyword-warning-text' });
-			const warningActions = warningEl.createDiv({ cls: 'cc-keyword-warning-actions' });
-
-			const addColonBtn = warningActions.createEl('button', {
-				cls: 'cc-warning-btn is-primary',
-				text: 'Add Colon',
-				attr: { type: 'button', title: 'Append “:” to the keyword' },
-			});
-			addColonBtn.addEventListener('click', () => {
-				const value = keywordInput.value.replace(/\s+$/, '');
+			const appendColon = (targetKeyword: string): void => {
+				const targetKey = normalizeKeyword(targetKeyword).toLowerCase();
+				const itemIndex = working.keywords.findIndex(
+					(keyword) => normalizeKeyword(keyword).toLowerCase() === targetKey
+				);
+				if (itemIndex < 0) return;
+				const value = normalizeKeyword(working.keywords[itemIndex]).replace(
+					/\s+$/,
+					''
+				);
 				if (!value || /[:：]$/.test(value)) return;
-				working.keyword = `${value}:`;
-				working.ignoreKeywordWarning = false;
-				keywordInput.value = working.keyword;
-				keywordInput.focus();
+				working.keywords[itemIndex] = `${value}:`;
+				working.ignoredKeywordWarnings =
+					working.ignoredKeywordWarnings.filter((entry) => entry !== targetKey);
+				renderChips?.();
 				syncKeywordWarning?.();
-				syncKeywordValidation?.();
-			});
-
-			const ignoreBtn = warningActions.createEl('button', {
-				cls: 'cc-warning-btn',
-				text: 'Ignore',
-				attr: {
-					type: 'button',
-					title: 'Keep this keyword as-is and hide this warning',
-				},
-			});
-			ignoreBtn.addEventListener('click', () => {
-				working.ignoreKeywordWarning = true;
-				syncKeywordWarning?.();
-			});
-
+				syncValidation?.();
+			};
 			syncKeywordWarning = () => {
-				const value = normalizeKeyword(working.keyword);
-				const show =
-					keywordNeedsSymbolWarning(value) &&
-					working.ignoreKeywordWarning !== true;
+				warningEl.empty();
+				const problematic = working.keywords
+					.map((keyword) => normalizeKeyword(keyword))
+					.filter(
+						(keyword) =>
+							keywordNeedsSymbolWarning(keyword) &&
+							!working.ignoredKeywordWarnings.includes(
+								keyword.toLowerCase()
+							)
+					);
+				const show = problematic.length > 0;
 				warningEl.toggleClass('is-visible', show);
 				warningEl.setAttribute('aria-hidden', String(!show));
-				if (show) {
-					warningText.setText(
-						`Keyword “${value}” does not end with “:” or another symbol, so it can also match ordinary prose containing “${value}” (case-insensitive). Add a trailing “:” or other symbol, or click Ignore if this is intentional.`
-					);
+				for (const keyword of problematic) {
+					const row = warningEl.createDiv({
+						cls: 'cc-keyword-warning-item',
+					});
+					const icon = row.createSpan({ cls: 'cc-keyword-warning-icon' });
+					setIcon(icon, 'alert-triangle');
+					row.createSpan({
+						cls: 'cc-keyword-warning-text',
+						text: `Keyword \u201c${keyword}\u201d does not end with \u201c:\u201d or another symbol, so it can also match ordinary prose containing \u201c${keyword}\u201d (case-insensitive). Add a trailing \u201c:\u201d or other symbol, or click Ignore if this is intentional.`,
+					});
+					const warningActions = row.createDiv({
+						cls: 'cc-keyword-warning-actions',
+					});
+					const addColonBtn = warningActions.createEl('button', {
+						cls: 'cc-warning-btn is-primary',
+						text: 'Add colon',
+						attr: {
+							type: 'button',
+							title: 'Append “:” to this keyword',
+						},
+					});
+					addColonBtn.addEventListener('click', () => {
+						this.closeColorPopover();
+						appendColon(keyword);
+					});
+					const ignoreBtn = warningActions.createEl('button', {
+						cls: 'cc-warning-btn',
+						text: 'Ignore',
+						attr: {
+							type: 'button',
+							title: 'Keep this keyword as-is and hide this warning',
+						},
+					});
+					ignoreBtn.addEventListener('click', () => {
+						const key = keyword.toLowerCase();
+						if (!working.ignoredKeywordWarnings.includes(key)) {
+							working.ignoredKeywordWarnings.push(key);
+						}
+						syncKeywordWarning?.();
+						syncValidation?.();
+					});
 				}
 			};
 			syncKeywordWarning();

@@ -13,7 +13,7 @@ Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` 
 ## Features
 
 - **Works everywhere** — highlights markers in Live Preview, Source mode and Reading view.
-- **Customizable markers** — each marker has its own keyword, background color, border color/width (0–8 px), style preset (`Realistic`, `Rounded`, `Pill`, `Square`) and corner radius where applicable, plus an enable switch and delete button. Custom markers can be dragged into your preferred order in settings.
+- **Customizable markers** — each marker has a unique name and one or more keywords that all share the same style: background color, border color/width (0–8 px), style preset (`Realistic`, `Rounded`, `Pill`, `Square`) and corner radius where applicable, plus an enable switch and delete button. For example a `Task` marker can match `TODO:`, `TBD:` and `Task:`. Custom markers can be dragged into your preferred order in settings.
 - **Highlight area & left indicators** — each marker can highlight only its keyword, the whole line, or the enclosing paragraph. Optionally add a short **line-start bar** (one text row tall, even when the line wraps) or a continuous **left border** along the highlighted area.
 - **Flexible matching** — default whole-word matching behaves exactly as before; optionally switch a marker to **Contains** (substring) or **Line start only** (keyword at the beginning of a line, allowing indentation).
 - **Literal, case-insensitive matching** — in the default **Whole word** mode, `TODO:` matches `TODO:`, `todo:` and `Todo:`, but not `MYTODO:` or `TODO_LIST`. Keywords are matched exactly as configured; no colon is added automatically.
@@ -39,23 +39,25 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 
 ## Built-in presets
 
-| Keyword       | Meaning               | Background         | Border          | Style         |
-| ------------- | --------------------- | ------------------ | --------------- | ------------- |
-| `TODO:`       | Default task          | `#b1ffff` cyan     | none            | Realistic     |
-| `FIXME:`      | Known defect to fix   | `#fdbfff` pink     | `#b357b0` 1px   | Realistic     |
-| `WIP:`        | Work in progress      | `#c93b3b` deep red | `#8f2424` 1px   | Pill          |
-| `BUG:`        | Defect / hard alert   | `#ffb3b3` rose     | `#c53030` 1.5px | Square        |
-| `Q&A:`        | Question & answer     | `#d9c8ff` violet   | `#7658c9` 1px   | Pill          |
-| `NOTE:`       | Neutral remark        | `#bcd9ff` blue     | `#4f86c6` 1px   | Rounded (6px) |
-| `REVIEW:`     | Needs further review  | `#ffe58a` amber    | `#c79a1f` 1.5px | Rounded (8px) |
-| `DEPRECATED:` | Archived / superseded | `#6b6b6b` grey     | `#4a4a4a` 1px   | Square        |
-| `PROGRESS:`   | Ongoing progress      | `#9be7d8` teal     | `#1f9d87` 1px   | Pill          |
-| `WARN:`       | Warning / caution     | `#ffd0a6` orange   | `#d97706` 1.5px | Realistic     |
-| `TEST:`       | Test-related content  | `#e0f78f` lime     | `#8ba31e` 1px   | Pill          |
+| Marker       | Keywords                              | Meaning                     | Background          | Border            | Style         |
+| ------------ | ------------------------------------- | --------------------------- | ------------------- | ----------------- | ------------- |
+| `TASK`       | `TODO:`, `TBD:`, `TASK:`              | Default task / to-do        | `#b1ffff` cyan      | none              | Realistic     |
+| `WIP`        | `WIP:`, `PROGRESS:`, `DEBUG:`         | Work in progress / debugging | `#9be7d8` teal     | `#2a9d8f` 1px     | Pill          |
+| `FIXME`      | `FIXME:`                              | Known defect to fix         | `#fdbfff` pink      | `#b357b0` 1px     | Realistic     |
+| `HACK`       | `HACK:`, `XXX:`                       | Workaround / technical debt | `#e8dccb` sand      | `#9a7b52` 1px     | Square        |
+| `BUG`        | `BUG:`                                | Defect / hard alert         | `#ffb3b3` rose      | `#c53030` 1.5px   | Square        |
+| `REVIEW`     | `REVIEW:`                             | Needs further review        | `#ffe58a` amber     | `#c79a1f` 1.5px   | Rounded (8px) |
+| `TEST`       | `TEST:`                               | Test-related content        | `#e0f78f` lime      | `#8ba31e` 1px     | Pill          |
+| `NOTE`       | `NOTE:`, `INFO:`, `TIP:`              | Neutral remark              | `#bcd9ff` blue      | `#4f86c6` 1px     | Rounded (6px) |
+| `QUESTION`   | `Q&A:`, `QUESTION:`                   | Question & answer           | `#d9c8ff` violet    | `#7658c9` 1px     | Pill          |
+| `WARN`       | `WARN:`, `WARNING:`, `CAUTION:`       | Warning / caution           | `#ffd0a6` orange    | `#d97706` 1.5px   | Realistic     |
+| `DEPRECATED` | `DEPRECATED:`                         | Archived / superseded       | `#6b6b6b` grey      | `#4a4a4a` 1px     | Square        |
+
+Saved preset lists are not replaced automatically when the preset definitions change: click **Reset to Defaults** to switch to this list. Your custom markers are kept, and keywords already owned by a custom marker are left out of the restored presets (a preset whose keywords are all owned by custom markers is skipped).
 
 ## Custom markers
 
-Create your own markers in **Settings → Marker Highlighter → Custom markers**. Click **Add Marker**, enter any keyword (for example `SHIP:`) and choose a style, corner radius, background and border, then click **Save**. New markers appear at the top of the list, and keywords must be non-empty and unique. Saved markers stay read-only until you click **Edit**, so a stray click cannot change your configuration; the enable switch keeps working while a card is read-only. Deleting a marker asks for confirmation first, then shows a **5-second Undo notice** so an accidental click can be reversed.
+Create your own markers in **Settings → Marker Highlighter → Custom markers**. Click **Add Marker**, enter a unique name (for example `Ship`), add one or more keywords (for example `SHIP:`; press Enter or comma to add several, remove them with the chip × button) and choose a style, corner radius, background and border, then click **Save**. New markers appear at the top of the list. Each marker needs at least one keyword; keywords must be non-empty and unique across all markers. Existing markers migrated from older versions keep their keyword and get a name derived from it with trailing colons stripped (for example `FIXME:` becomes name `FIXME`). Saved markers stay read-only until you click **Edit**, so a stray click cannot change your configuration; the enable switch keeps working while a card is read-only. Deleting a marker asks for confirmation first, then shows a **5-second Undo notice** so an accidental click can be reversed.
 
 <img src="docs/assets/marker-config.png" width="520" alt="Marker Highlighter settings panel">
 
@@ -77,9 +79,9 @@ Open **Settings → Community plugins → Browse**, search for **Marker Highligh
 
 - Open **Settings → Marker Highlighter** to add, edit, enable or remove markers. Custom markers and built-in presets are shown in separate collapsible sections; use **Add Marker** to create a new custom marker, then click **Save**. Click **Edit** to modify a saved marker. Drag the grip handle on a saved custom marker card to reorder custom markers.
 - In a marker’s **Highlight area** field choose `Keyword only`, `Whole line` or `Whole paragraph`; in **Match rule** choose `Whole word`, `Contains` or `Line start only`; and in **Left indicator** choose `Line-start bar` (a short bar at the matched line start) or `Left border` (a thin continuous border along the highlighted area). The keyword itself keeps its own colored tag in every scope.
-- If a keyword ends with a letter or number instead of a colon or other symbol, the editor warns that it will also match that bare text in prose. Click **Add Colon** to append `:`, or **Ignore** to keep it as-is.
+- If any keyword ends with a letter or number instead of a colon or other symbol, the editor warns that it will also match that bare text in prose. Click **Add colon** to append `:`, or **Ignore** to keep that keyword as-is.
 - Open the **Marker Tree** view from its ribbon icon or the **Open marker tree** command. Switch between grouping by heading and grouping by marker type from the view toolbar.
-- If one keyword is a prefix of another, the longer keyword takes precedence.
+- If one keyword is a prefix of another (across all markers), the longer keyword takes precedence.
 
 ## Compatibility
 

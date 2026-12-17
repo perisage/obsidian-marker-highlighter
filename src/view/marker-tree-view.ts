@@ -325,7 +325,7 @@ export class MarkerTreeView extends ItemView {
 
 			const entryItem = group.entry.item;
 			const rawKeyword =
-				String(entryItem.keyword || group.key).trim() || group.key;
+				String(entryItem.name || group.key).trim() || group.key;
 			// Type rows are group headers, not marker items: tint the row with
 			// the marker color and use an accent bar plus a bold label.
 			row.setAttribute('style', buildInlineStyle(entryItem));
@@ -441,9 +441,9 @@ export class MarkerTreeView extends ItemView {
 		const keyword = createSpan();
 		keyword.className = `${tagClasses(item.entry.item)} marker-tree-keyword`;
 		keyword.setAttribute('style', buildInlineStyle(item.entry.item));
-		// Use the configured keyword so markers of the same type always show
-		// the same badge size, regardless of how each match is cased in the note.
-		keyword.textContent = item.entry.item.keyword || item.matched;
+		// Show the configured keyword that matched so each badge reflects the
+		// keyword variant while the marker's style stays shared.
+		keyword.textContent = item.entry.core || item.matched;
 		row.appendChild(keyword);
 
 		const content = createSpan();

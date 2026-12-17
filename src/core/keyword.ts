@@ -1,35 +1,110 @@
+import {
+	normalizeKeyword,
+} from './markers';
 import { normalizeItem } from './style';
-import type { CompiledMatcher, MatcherEntry } from './types';
+import type { CompiledMatcher, MarkerItem, MatcherEntry } from './types';
+
+export {
+	deriveMarkerName,
+	ensureUniqueMarkerNames,
+	normalizeKeyword,
+	normalizeKeywordList,
+} from './markers';
 
 export function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-// A keyword is matched literally (trimmed, case-insensitive): presets store
-// their trailing colon ("TODO:"), while a custom keyword "TODO" matches "TODO"
-// as-is without implicitly requiring a colon. Trailing characters are never
-// stripped or appended during matching.
-export function normalizeKeyword(raw: string | null | undefined): string {
-	return (raw || '').trim();
 }
 
 export type MarkerKeywordIssue = 'empty' | 'duplicate' | null;
 
 // A marker keyword must be present and unique across all markers (built-in
 // presets included), compared case-insensitively and trimmed. When editing an
-// existing marker, pass it as `currentItem` so it does not collide with itself.
+// existing marker, pass it as `currentItem` so it does not collide with itself;
+// pass the marker's other keywords as `siblingKeywords` to catch duplicates
+// inside the same marker.
 export function validateMarkerKeyword(
 	rawKeyword: string | null | undefined,
-	items: ReadonlyArray<{ keyword: string }> | null | undefined,
-	currentItem?: { keyword: string } | null
+	items: ReadonlyArray<Pick<MarkerItem, 'keywords'>> | null | undefined,
+	currentItem?: Pick<MarkerItem, 'keywords'> | null,
+	siblingKeywords?: readonly string[]
 ): MarkerKeywordIssue {
 	const keyword = normalizeKeyword(rawKeyword);
 	if (!keyword) return 'empty';
 	const key = keyword.toLowerCase();
+	for (const sibling of siblingKeywords ?? []) {
+		if (normalizeKeyword(sibling).toLowerCase() === key) return 'duplicate';
+	}
 	for (const item of items ?? []) {
 		if (!item || item === currentItem) continue;
-		const existing = normalizeKeyword(item.keyword);
-		if (existing && existing.toLowerCase() === key) return 'duplicate';
+		for (const existing of item.keywords ?? []) {
+			if (normalizeKeyword(existing).toLowerCase() === key) return 'duplicate';
+		}
+	}
+	return null;
+}
+
+export interface MarkerKeywordProblem {
+	index: number;
+	keyword: string;
+	reason: 'empty' | 'duplicate-own' | 'duplicate-other';
+	ownerName?: string;
+}
+
+// Validate a marker's whole keyword list, reporting per-keyword problems so
+// the settings chips can highlight exactly which keyword is invalid.
+export function validateMarkerKeywords(
+	keywords: readonly string[],
+	items: ReadonlyArray<Pick<MarkerItem, 'name' | 'keywords'>> | null | undefined,
+	currentItem?: Pick<MarkerItem, 'name' | 'keywords'> | null
+): MarkerKeywordProblem[] {
+	const issues: MarkerKeywordProblem[] = [];
+	const ownKeys = keywords.map((keyword) => normalizeKeyword(keyword).toLowerCase());
+	keywords.forEach((rawKeyword, index) => {
+		const keyword = normalizeKeyword(rawKeyword);
+		if (!keyword) {
+			issues.push({ index, keyword: '', reason: 'empty' });
+			return;
+		}
+		const key = keyword.toLowerCase();
+		if (ownKeys.some((own, ownIndex) => ownIndex !== index && own === key)) {
+			issues.push({ index, keyword, reason: 'duplicate-own' });
+			return;
+		}
+		for (const item of items ?? []) {
+			if (!item || item === currentItem) continue;
+			if (
+				(item.keywords ?? []).some(
+					(existing) => normalizeKeyword(existing).toLowerCase() === key
+				)
+			) {
+				issues.push({
+					index,
+					keyword,
+					reason: 'duplicate-other',
+					ownerName: normalizeKeyword(item.name),
+				});
+				return;
+			}
+		}
+	});
+	return issues;
+}
+
+export type MarkerNameIssue = 'empty' | 'duplicate' | null;
+
+// Marker names are the display/grouping identity and must be non-empty and
+// unique across all markers, compared case-insensitively and trimmed.
+export function validateMarkerName(
+	rawName: string | null | undefined,
+	items: ReadonlyArray<Pick<MarkerItem, 'name'>> | null | undefined,
+	currentItem?: Pick<MarkerItem, 'name'> | null
+): MarkerNameIssue {
+	const name = normalizeKeyword(rawName);
+	if (!name) return 'empty';
+	const key = name.toLowerCase();
+	for (const item of items ?? []) {
+		if (!item || item === currentItem) continue;
+		if (normalizeKeyword(item.name).toLowerCase() === key) return 'duplicate';
 	}
 	return null;
 }
@@ -45,9 +120,9 @@ export function keywordNeedsSymbolWarning(keyword: string | null | undefined): b
 }
 
 /*
- * Build a single combined regex from all enabled keywords.
- * Each keyword becomes one capturing group, so a match tells us exactly which
- * item (and therefore which color / style) to apply.
+ * Build a single combined regex from all enabled keywords. Every keyword of a
+ * marker becomes its own capturing group, so a match tells us both which
+ * marker and which keyword matched.
  */
 export function buildMatcher(settings?: { items?: unknown } | null): CompiledMatcher {
 	const seen = new Set<string>();
@@ -56,11 +131,13 @@ export function buildMatcher(settings?: { items?: unknown } | null): CompiledMat
 	for (const raw of settings && Array.isArray(settings.items) ? settings.items : []) {
 		const item = normalizeItem(raw);
 		if (!item.enabled) continue;
-		const core = normalizeKeyword(item.keyword);
-		const key = core.toLowerCase();
-		if (!core || seen.has(key)) continue;
-		seen.add(key);
-		entries.push({ core, item });
+		for (const rawKeyword of item.keywords) {
+			const core = normalizeKeyword(rawKeyword);
+			const key = core.toLowerCase();
+			if (!core || seen.has(key)) continue;
+			seen.add(key);
+			entries.push({ core, item });
+		}
 	}
 
 	// Longer keywords first so "TODO:" wins over "TODO" if both are configured.

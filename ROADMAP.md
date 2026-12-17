@@ -6,17 +6,17 @@
 ## 当前基线
 
 - 插件 ID：`marker-highlighter`，安装目录 `.obsidian/plugins/marker-highlighter/`，最低 Obsidian `1.7.2`
-- 核心能力：字面量、不区分大小写的关键字高亮（背景色、边框色/宽度、4 种样式预设、圆角）；11 个内置预设；自定义标记；40 色板
+- 核心能力：字面量、不区分大小写的关键字高亮（背景色、边框色/宽度、4 种样式预设、圆角）；11 个内置预设（TASK、WIP、FIXME、HACK、BUG、REVIEW、TEST、NOTE、QUESTION、WARN、DEPRECATED，每个标记可匹配多个关键字）；自定义标记；40 色板
 - Marker Tree 侧边栏：仅扫描当前笔记，跳过代码块与 frontmatter；按标题分组（默认折叠）或按标记类型分组（可拖拽排序）；点击跳转、折叠、实时刷新
 - 设置页：自定义标记与内置预设分区展示；内置预设默认锁定，可解锁编辑；`Reset to defaults` 恢复内置预设并保留自定义标记；已适配 Obsidian 1.13+ 声明式设置入口
 - 匹配实现要点：所有启用关键字合并为单个不区分大小写的正则，较长关键字优先；仅在 ASCII 关键字边缘加 `\b`；匹配时不自动补加或去掉冒号
-- 质量现状：`pnpm run build`、`pnpm test`（18 个 Vitest 用例，主要覆盖 `src/core`）、`pnpm run lint` 通过（0 errors，仍有若干 sentence-case warnings）
+- 质量现状：`pnpm run build`、`pnpm test`（35 个 Vitest 用例，主要覆盖 `src/core`）、`pnpm run lint` 通过（0 errors，仍有若干 sentence-case warnings）
 
 ## 设计约束
 
 - **非破坏性**：高亮只作用于显示层，不修改笔记原文。
 - **离线与隐私**：不发起网络请求，不包含遥测、外部运行时依赖或自动更新器。
-- **向后兼容**：`data.json` 字段与预设迁移逻辑（`PRESET_SEED_VERSION`）必须兼容已有安装；新增设置项需有默认值。
+- **向后兼容（方案 A）**：`data.json` 仅保留针对已发布 1.14.x 字段的最小转换（`keyword` → `keywords`、`ignoreKeywordWarning` → `ignoredKeywordWarnings`、缺 `name` 时按关键字派生并保证唯一）；不再自动迁移预设列表、不设预设种子版本，也不映射旧 `treeTypeOrder` 键。旧预设需通过 `Reset to Defaults` 应用新列表（保留自定义标记并规避关键字冲突）；新增设置项仍需有默认值。
 - **跨端**：`isDesktopOnly: false`，新交互必须同时在桌面端和移动端可用（拖拽不能只依赖 HTML5 Drag and Drop）。
 - **可访问性**：新控件需有可读标签、键盘操作路径和合理的触控目标尺寸。
 
@@ -51,17 +51,21 @@
 
 **验收要点**：在实时预览、源码模式、阅读模式下定位准确；不破坏撤销栈与选区。
 
-### F3. 每个标记支持多个关键字 / 别名
+### F3. 每个标记支持名称 + 多个关键字
+
+**状态**：已完成（marker 使用 `name` + `keywords[]`；命名与关键字校验、多关键字匹配、Marker Tree 按名称合并分组、关键字芯片编辑、按关键字警告/忽略、旧 `keyword`/`ignoreKeywordWarning` 最小字段转换均已实现；预设列表不做自动迁移，旧 `treeTypeOrder` 键不再映射）
 
 **问题**：当前一个标记只能配置一个关键字，用户常希望把 `TODO:`、`TBD:`、`XXX:` 归为同一类。
 
 **内容**：
 
-- 一个标记维护多个关键字，命中任意一个时使用同一套样式
-- Marker Tree 类型视图合并到同一类型分组下
-- 设置面板提供可视化的别名列表（增删、去重校验）
+- 每个标记有唯一名称 `name` 与一到多个关键字 `keywords[]`，命中任意一个时使用同一套样式
+- Marker Tree 类型视图按标记名称合并到同一分组下，组内显示实际命中的关键字
+- 设置面板提供关键字芯片列表（增删、即时去重/空值校验、按关键字的缺符号警告与忽略）
+- 现有标记的 `name` 取原关键字去掉末尾冒号（如 `FIXME:` → `FIXME`），`keywords` 仅包含原关键字；重名时自动追加序号后缀
+- 内置预设整理为 11 个具名标记：TASK（TODO:/TBD:/TASK:）、WIP（WIP:/PROGRESS:/DEBUG:）、FIXME、HACK（HACK:/XXX:）、BUG（BUG:）、REVIEW、TEST、NOTE（NOTE:/INFO:/TIP:）、QUESTION（Q&A:/QUESTION:）、WARN（WARN:/WARNING:/CAUTION:）、DEPRECATED；已保存的预设不自动改名或合并，通过 `Reset to Defaults` 切换为新列表并保留自定义标记、规避已占用关键字
 
-**验收要点**：`data.json` 兼容旧格式（单 `keyword` 迁移为别名列表或保留兼容字段）；重复别名有明确提示。
+**验收要点**：旧版 `data.json` 的 `keyword`、`ignoreKeywordWarning` 在加载时转换，缺失 `name` 自动派生；重复关键字/名称有明确提示并阻止保存；重命名同步更新 Marker Tree 类型顺序；预设列表不做自动迁移，重置后不与自定义标记关键字冲突。
 
 ### F4. 高亮作用域与视觉模式
 
@@ -205,7 +209,7 @@
 
 1. **F1 全库 Marker 总览**（最大能力缺口）
 2. **F2 笔记内跳转 / 插入命令**（高频使用场景）
-3. **F4 高亮作用域 + F3 多关键字别名**（核心视觉与配置能力提升）
+3. **F4 高亮作用域 + F3 名称与多关键字**（已完成）
 4. **I1 移动端排序 + I2 删除/重置撤销 + I3 重复关键字提示**（交互可靠性）
 5. **I5 列表增量渲染与状态记忆 + F7 筛选**（长笔记体验）
 6. **F5 高级匹配 + I4 Unicode 边界**（匹配灵活性与正确性，二者需要一起设计配置结构）

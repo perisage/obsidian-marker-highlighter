@@ -8,6 +8,10 @@ import {
 	STYLES_WITH_RADIUS,
 	STYLE_PRESETS,
 } from './constants';
+import {
+	deriveMarkerName,
+	normalizeKeywordList,
+} from './markers';
 import type {
 	HighlightStyle,
 	MarkerIndicator,
@@ -70,8 +74,29 @@ export function isValidHex(value: unknown): value is string {
 export function normalizeItem(raw: unknown): MarkerItem {
 	const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
 	const style = normalizeStyle(item.style);
+	// Minimal legacy schema conversion for released 1.14.x data.json entries:
+	// single `keyword` becomes `keywords: [keyword]`, boolean
+	// `ignoreKeywordWarning` becomes the `ignoredKeywordWarnings` list, and a
+	// missing `name` is derived by stripping trailing colons.
+	const rawKeywords = Array.isArray(item.keywords)
+		? item.keywords
+		: typeof item.keyword === 'string'
+			? [item.keyword]
+			: [];
+	const keywords = normalizeKeywordList(rawKeywords);
+	const explicitName = typeof item.name === 'string' ? item.name.trim() : '';
+	const name = explicitName || deriveMarkerName(keywords);
+	const rawIgnored = Array.isArray(item.ignoredKeywordWarnings)
+		? item.ignoredKeywordWarnings
+		: item.ignoreKeywordWarning === true && keywords[0]
+			? [keywords[0]]
+			: [];
+	const ignoredKeywordWarnings = normalizeKeywordList(rawIgnored).map((keyword) =>
+		keyword.toLowerCase()
+	);
 	return {
-		keyword: typeof item.keyword === 'string' ? item.keyword : '',
+		name,
+		keywords,
 		color: isValidHex(item.color) ? item.color : '#b1ffff',
 		borderColor: isValidHex(item.borderColor) ? item.borderColor : '#000000',
 		borderWidth: clampBorderWidth(item.borderWidth),
@@ -82,7 +107,7 @@ export function normalizeItem(raw: unknown): MarkerItem {
 		indicator: normalizeIndicator(item.indicator),
 		enabled: item.enabled !== false,
 		preset: item.preset === true,
-		ignoreKeywordWarning: item.ignoreKeywordWarning === true,
+		ignoredKeywordWarnings,
 	};
 }
 

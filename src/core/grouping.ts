@@ -1,8 +1,14 @@
+import { normalizeKeyword } from './markers';
 import type {
 	CompiledMatcher,
+	MarkerItem,
 	MarkerTreeScan,
 	MarkerTreeTypeGroup,
 } from './types';
+
+export function markerTypeKey(item: Pick<MarkerItem, 'name'>): string {
+	return normalizeKeyword(item.name) || 'Marker';
+}
 
 export function compareMarkerTypeEntries(
 	a: { key: string },
@@ -15,9 +21,10 @@ export function compareMarkerTypeEntries(
 	return String(a.key || '').localeCompare(String(b.key || ''));
 }
 
-// Regroups the heading-based scan result by enabled marker type. Types present
-// in the note follow the user's saved order first; any new/unlisted type is
-// appended in alphabetical order (e.g. fixme, test, todo, wip).
+// Regroups the heading-based scan result by enabled marker identity (name).
+// All keywords of a marker merge into one group. Types present in the note
+// follow the user's saved order first; any new/unlisted type is appended in
+// alphabetical order (e.g. fixme, test, todo, wip).
 export function groupMarkersByType(
 	tree: MarkerTreeScan | null | undefined,
 	compiled: CompiledMatcher | null | undefined,
@@ -26,13 +33,16 @@ export function groupMarkersByType(
 	const buckets = new Map<string, MarkerTreeTypeGroup>();
 	const entries = compiled && Array.isArray(compiled.entries) ? compiled.entries : [];
 	for (const entry of entries) {
-		buckets.set(entry.core, { key: entry.core, entry, items: [] });
+		const key = markerTypeKey(entry.item);
+		if (!buckets.has(key)) {
+			buckets.set(key, { key, entry, items: [] });
+		}
 	}
 	const sourceGroups = tree && Array.isArray(tree.groups) ? tree.groups : [];
 	for (const group of sourceGroups) {
 		for (const item of group.items) {
-			const core = item.entry.core;
-			const bucket = core ? buckets.get(core) : undefined;
+			const key = markerTypeKey(item.entry.item);
+			const bucket = buckets.get(key);
 			if (bucket) bucket.items.push(item);
 		}
 	}
@@ -40,24 +50,11 @@ export function groupMarkersByType(
 	const byKey = new Map(present.map((bucket) => [bucket.key, bucket]));
 	const ordered: MarkerTreeTypeGroup[] = [];
 	const used = new Set<string>();
-	const legacyOrderKey = (key: string): string =>
-		(key || '').replace(/[:：]+$/, '').toLowerCase();
 	const order: readonly string[] = Array.isArray(savedOrder)
 		? (savedOrder as readonly string[])
 		: [];
 	for (const key of order) {
-		let bucket = byKey.get(key) ?? null;
-		// Older versions stored type keys with trailing colons stripped
-		// (e.g. "TODO" for "TODO:"); keep that saved drag order working.
-		if (!bucket || used.has(bucket.key)) {
-			const legacy = legacyOrderKey(key);
-			bucket =
-				present.find(
-					(candidate) =>
-						!used.has(candidate.key) &&
-						legacyOrderKey(candidate.key) === legacy
-				) ?? null;
-		}
+		const bucket = byKey.get(key);
 		if (bucket && !used.has(bucket.key)) {
 			used.add(bucket.key);
 			ordered.push(bucket);
@@ -86,4 +83,28 @@ export function moveTypeKey(
 	if (!before) toIdx += 1;
 	list.splice(toIdx, 0, fromKey);
 	return list;
+}
+
+// Rename a marker's key inside the saved type order (called when a marker is
+// renamed in settings) while keeping order stable and de-duplicating.
+export function replaceTreeTypeKey(
+	order: readonly string[],
+	oldName: string,
+	newName: string
+): string[] {
+	const from = normalizeKeyword(oldName).toLowerCase();
+	const to = normalizeKeyword(newName);
+	if (!from || !to || from === to.toLowerCase()) return order.slice();
+	const result: string[] = [];
+	const seen = new Set<string>();
+	for (const key of order) {
+		const normalized = normalizeKeyword(key);
+		const next =
+			normalized.toLowerCase() === from ? to : normalized || key;
+		const dedupe = next.toLowerCase();
+		if (!next || seen.has(dedupe)) continue;
+		seen.add(dedupe);
+		result.push(next);
+	}
+	return result;
 }
