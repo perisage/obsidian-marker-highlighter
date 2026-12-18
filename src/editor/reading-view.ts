@@ -139,7 +139,7 @@ function wrapTextNode(
 			);
 		}
 		const span = createSpan();
-		span.className = tagClasses(item);
+		span.className = `${tagClasses(item)} cc-reading-marker`;
 		span.setAttribute('style', buildInlineStyle(item));
 		span.textContent = resolved.matched;
 		frag.appendChild(span);

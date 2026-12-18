@@ -262,6 +262,29 @@ export const en = {
 	'tree.movedTo': '{name} moved to {index} of {total}',
 
 	'command.openMarkerTree': 'Open marker tree',
+	'command.nextMarker': 'Jump to next marker',
+	'command.previousMarker': 'Jump to previous marker',
+	'command.insertMarker': 'Insert marker…',
+	'command.wrapAsMarker': 'Wrap selection as marker…',
+	'menu.wrapAsMarker': 'Wrap as marker…',
+	'menu.insertMarker': 'Insert marker…',
+	'command.insertModalTitle': 'Insert marker',
+	'command.insertModalDesc':
+		'Choose a configured keyword or type a custom one. The keyword is inserted at the cursor.',
+	'command.wrapModalTitle': 'Wrap as marker',
+	'command.wrapModalDesc':
+		'Choose a configured keyword or type a custom one. It will be placed before the selected text.',
+	'command.keywordLabel': 'Marker keyword',
+	'command.keywordPlaceholder': 'TODO:',
+	'command.keywordChoices': 'Configured keywords',
+	'command.keywordChoicesEmpty':
+		'No enabled marker keywords. Type a keyword above.',
+	'command.pickKeywordAria': 'Use keyword “{keyword}” from “{marker}”',
+	'command.confirmInsert': 'Insert',
+	'command.confirmWrap': 'Wrap',
+	'command.wrapNoSelection': 'Select some text to wrap in a marker first.',
+	'command.documentChanged':
+		'The note changed while the marker dialog was open. Nothing was inserted.',
 	'ribbon.openMarkerTree': 'Open marker tree',
 
 	'search.customDesc': 'Manage your own markers, keywords and highlight styles.',

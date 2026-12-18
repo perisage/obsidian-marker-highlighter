@@ -54,6 +54,18 @@ describe('i18n', () => {
 		expect(translate('zh', 'settings.testerTitle')).toBe('匹配测试');
 		expect(translate('zh', 'settings.caseSensitive')).toBe('区分大小写');
 		expect(translate('zh', 'settings.importFile')).toBe('从文件导入');
+		expect(translate('en', 'command.nextMarker')).toBe('Jump to next marker');
+		expect(translate('en', 'command.previousMarker')).toBe(
+			'Jump to previous marker'
+		);
+		expect(translate('en', 'command.insertMarker')).toBe('Insert marker…');
+		expect(translate('en', 'command.wrapAsMarker')).toBe(
+			'Wrap selection as marker…'
+		);
+		expect(translate('en', 'menu.wrapAsMarker')).toBe('Wrap as marker…');
+		expect(translate('en', 'menu.insertMarker')).toBe('Insert marker…');
+		expect(translate('zh', 'command.insertMarker')).toBe('插入标记…');
+		expect(translate('zh', 'command.confirmWrap')).toBe('包装');
 		expect(
 			translate('en', 'settings.deletedMarker', { name: 'Task' })
 		).toBe('Deleted marker “Task”.');

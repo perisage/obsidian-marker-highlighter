@@ -2368,3 +2368,103 @@ body .notice-container .notice.cc-notice {
     gap: 8px;
     margin-top: 16px;
 }
+
+/* Insert / wrap marker dialog */
+.modal .cc-marker-action-field {
+    margin-top: 12px;
+}
+
+.modal .cc-marker-keyword-input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background-color: var(--background-modifier-form-field);
+    color: var(--text-normal);
+    font-family: var(--font-monospace);
+    font-size: var(--font-ui-small);
+}
+
+.modal .cc-marker-keyword-input:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 1px;
+}
+
+.modal .cc-keyword-choices-label {
+    margin-top: 14px;
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+    font-weight: 600;
+}
+
+.modal .cc-keyword-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: min(35vh, 220px);
+    margin-top: 8px;
+    padding: 2px;
+    overflow-y: auto;
+}
+
+.modal .cc-keyword-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 30px;
+    padding: 4px 9px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background-color: var(--background-secondary);
+    color: var(--text-normal);
+    font-size: var(--font-ui-smaller);
+    cursor: pointer;
+}
+
+.modal .cc-keyword-choice:hover {
+    background-color: var(--background-modifier-hover);
+}
+
+.modal .cc-keyword-choice:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 1px;
+}
+
+.modal .cc-keyword-choice-swatch {
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+    border: var(--cc-border-width, 1px) solid
+        var(--cc-border-color, var(--background-modifier-border));
+    border-radius: 3px;
+    background-color: var(--cc-bg, var(--background-primary));
+}
+
+.modal .cc-keyword-choice-keyword {
+    overflow-wrap: anywhere;
+    font-family: var(--font-monospace);
+}
+
+.modal .cc-keyword-choice-marker {
+    overflow: hidden;
+    max-width: 120px;
+    color: var(--text-faint);
+    font-size: 10px;
+    margin-left: 2px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.modal .cc-keyword-choices-empty {
+    margin-top: 12px;
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+}
+
+@media (hover: none), (pointer: coarse) {
+    .modal .cc-keyword-choice {
+        min-height: 36px;
+    }
+}

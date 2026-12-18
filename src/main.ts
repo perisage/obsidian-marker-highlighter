@@ -14,6 +14,7 @@ import type {
 	MarkerItem,
 } from './core/types';
 import { buildEditorExtension, refreshEffect } from './editor/codemirror';
+import { registerMarkerCommands } from './editor/marker-commands';
 import { decorateReadingView } from './editor/reading-view';
 import { refreshLocale, t } from './i18n';
 import { MarkerTreeView } from './view/marker-tree-view';
@@ -67,6 +68,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 			},
 		});
 
+		registerMarkerCommands(this);
 		this.addSettingTab(new MarkerHighlighterSettingTab(this.app, this));
 
 		// Auto-open the Marker Tree when the plugin loads and the tab is missing

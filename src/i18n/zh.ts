@@ -241,6 +241,29 @@ export const zh: Record<MessageKey, string> = {
 	'tree.movedTo': '{name} 已移动到第 {index} 项，共 {total} 项',
 
 	'command.openMarkerTree': '打开标记树',
+	'command.nextMarker': '跳转到下一个标记',
+	'command.previousMarker': '跳转到上一个标记',
+	'command.insertMarker': '插入标记…',
+	'command.wrapAsMarker': '将选中文本包装为标记…',
+	'menu.wrapAsMarker': '包装为标记…',
+	'menu.insertMarker': '插入标记…',
+	'command.insertModalTitle': '插入标记',
+	'command.insertModalDesc':
+		'选择已配置的关键字或输入自定义关键字，关键字会插入到光标处。',
+	'command.wrapModalTitle': '包装为标记',
+	'command.wrapModalDesc':
+		'选择已配置的关键字或输入自定义关键字，关键字会放在选中文本之前。',
+	'command.keywordLabel': '标记关键字',
+	'command.keywordPlaceholder': 'TODO:',
+	'command.keywordChoices': '已配置的关键字',
+	'command.keywordChoicesEmpty':
+		'没有已启用的标记关键字，请在上方输入关键字。',
+	'command.pickKeywordAria': '使用“{marker}”的关键字“{keyword}”',
+	'command.confirmInsert': '插入',
+	'command.confirmWrap': '包装',
+	'command.wrapNoSelection': '请先选中要包装的文本。',
+	'command.documentChanged':
+		'打开标记对话框期间笔记已更改，未插入任何内容。',
 	'ribbon.openMarkerTree': '打开标记树',
 
 	'search.customDesc': '管理自定义标记、关键字与高亮样式。',
