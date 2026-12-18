@@ -8,9 +8,9 @@ import {
 } from '@codemirror/view';
 import { matcherHasPattern, scanMatcherMatches } from '../core/keyword';
 import {
-	analyzeMarkdownLines,
 	isMatchHighlightable,
 	lineRegionInfoAt,
+	RegionAnalysisCache,
 	type DocumentRegions,
 	type LineRegionInfo,
 } from '../core/regions';
@@ -20,6 +20,7 @@ import type {
 	MarkerIndicator,
 	MarkerVisual,
 } from '../core/types';
+import { resolveChangedLineRange } from './change-range';
 
 // Used to force existing editor views to rebuild their decorations after a
 // settings change.
@@ -96,6 +97,12 @@ function paragraphLines(
 
 	const lines: number[] = [];
 	for (let n = first; n <= last; n++) lines.push(n);
+	return lines;
+}
+
+function readDocumentLines(doc: Text): string[] {
+	const lines = new Array<string>(doc.lines);
+	for (let n = 1; n <= doc.lines; n++) lines[n - 1] = doc.line(n).text;
 	return lines;
 }
 
@@ -221,30 +228,61 @@ export function buildEditorExtension(runtime: HighlightRuntime) {
 			compiled: CompiledMatcher;
 			decorations: DecorationSet = Decoration.none;
 			private regionsDoc: Text | null = null;
-			private regions: DocumentRegions = { lines: [] };
+			private regionsCache: RegionAnalysisCache;
 
 			constructor(view: EditorView) {
 				this.compiled = runtime.compiled;
+				this.regionsDoc = view.state.doc;
+				this.regionsCache = new RegionAnalysisCache(
+					readDocumentLines(view.state.doc)
+				);
 				this.decorations = this.build(view);
 			}
 
 			private build(view: EditorView): DecorationSet {
-				const doc = view.state.doc;
-				// Region analysis only depends on the document text, so scrolling
-				// and settings refreshes reuse the cached result.
-				if (this.regionsDoc !== doc) {
-					this.regionsDoc = doc;
-					const lines: string[] = new Array<string>(doc.lines);
-					for (let n = 1; n <= doc.lines; n++) {
-						lines[n - 1] = doc.line(n).text;
-					}
-					this.regions = analyzeMarkdownLines(lines);
+				return buildDecorations(
+					view,
+					this.compiled,
+					this.regionsCache.regions
+				);
+			}
+
+			private resetRegions(doc: Text): void {
+				this.regionsDoc = doc;
+				this.regionsCache = new RegionAnalysisCache(
+					readDocumentLines(doc)
+				);
+			}
+
+			private updateRegions(update: ViewUpdate): void {
+				const oldDoc = update.startState.doc;
+				const newDoc = update.state.doc;
+				if (this.regionsDoc !== oldDoc) {
+					this.resetRegions(newDoc);
+					return;
 				}
-				return buildDecorations(view, this.compiled, this.regions);
+				const range = resolveChangedLineRange(
+					oldDoc,
+					newDoc,
+					update.changes
+				);
+				if (!range) {
+					this.resetRegions(newDoc);
+					return;
+				}
+				this.regionsCache.update({
+					...range,
+					lineCount: newDoc.lines,
+					getLine: (lineIndex) => newDoc.line(lineIndex + 1).text,
+				});
+				this.regionsDoc = newDoc;
 			}
 
 			rebuild(view: EditorView) {
 				this.compiled = runtime.compiled;
+				if (this.regionsDoc !== view.state.doc) {
+					this.resetRegions(view.state.doc);
+				}
 				this.decorations = this.build(view);
 			}
 
@@ -252,6 +290,7 @@ export function buildEditorExtension(runtime: HighlightRuntime) {
 				const forced = update.transactions.some((tr) =>
 					tr.effects.some((effect) => effect.is(refreshEffect))
 				);
+				if (update.docChanged) this.updateRegions(update);
 				if (
 					forced ||
 					this.compiled !== runtime.compiled ||

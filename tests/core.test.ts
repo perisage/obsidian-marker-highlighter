@@ -1,3 +1,4 @@
+import { ChangeSet, Text, type ChangeSpec } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import {
 	collectMarkersFromText,
@@ -45,7 +46,10 @@ import {
 	markerAllowsRegion,
 	matcherUsesRegion,
 	regionAt,
+	REGION_BLOCK_LINES,
+	RegionAnalysisCache,
 } from '../src/core/regions';
+import { resolveChangedLineRange } from '../src/editor/change-range';
 import {
 	buildInlineStyle,
 	clampBorderWidth,
@@ -367,6 +371,51 @@ describe('enhanced matching modes and scopes', () => {
 		});
 	});
 });
+
+function documentLines(doc: Text): string[] {
+	const lines: string[] = [];
+	for (let number = 1; number <= doc.lines; number++) {
+		lines.push(doc.line(number).text);
+	}
+	return lines;
+}
+
+function applyCacheEdit(
+	cache: RegionAnalysisCache,
+	lines: readonly string[],
+	buildSpec: (doc: Text) => ChangeSpec
+): string[] {
+	const oldDoc = Text.of(lines);
+	const changes = ChangeSet.of(buildSpec(oldDoc), oldDoc.length);
+	const newDoc = changes.apply(oldDoc);
+	const nextLines = documentLines(newDoc);
+	const range = resolveChangedLineRange(oldDoc, newDoc, changes);
+	expect(range).not.toBeNull();
+	if (range) {
+		cache.update({
+			...range,
+			lineCount: nextLines.length,
+			getLine: (index) => nextLines[index] ?? '',
+		});
+	}
+	return nextLines;
+}
+
+function replaceDocumentLine(
+	doc: Text,
+	lineIndex: number,
+	text: string
+): { from: number; to: number; insert: string } {
+	const line = doc.line(lineIndex + 1);
+	return { from: line.from, to: line.to, insert: text };
+}
+
+function expectIncrementalMatchesFull(
+	cache: RegionAnalysisCache,
+	lines: readonly string[]
+): void {
+	expect(cache.regions.lines).toEqual(analyzeMarkdownLines(lines).lines);
+}
 
 describe('unified Markdown regions', () => {
 	it('classifies closed YAML frontmatter at the top of the note', () => {
@@ -760,6 +809,234 @@ describe('unified Markdown regions', () => {
 				'math'
 			)
 		).toBe(false);
+	});
+
+	it('incrementally updates harmless edits and reuses untouched blocks', () => {
+		const lines: string[] = [];
+		for (let index = 0; index < 300; index++) {
+			if (index === 40) lines.push('TODO: task forty');
+			else if (index === 120) lines.push('```ts');
+			else if (index === 121) lines.push('const value = "TODO: hidden";');
+			else if (index === 122) lines.push('```');
+			else lines.push(`Body line ${index}`);
+		}
+		const cache = new RegionAnalysisCache(lines);
+		expect(cache.lastScannedLines).toBe(300);
+		expectIncrementalMatchesFull(cache, lines);
+		const before = cache.regions.lines;
+		const untouchedBefore = before[10];
+		const untouchedAfter = before[290];
+
+		let next = applyCacheEdit(cache, lines, (doc) => {
+			const line = doc.line(201);
+			return {
+				from: line.from,
+				to: line.to,
+				insert: 'Body line 200 edited',
+			};
+		});
+		expect(cache.lastScannedLines).toBeLessThanOrEqual(
+			REGION_BLOCK_LINES + 2
+		);
+		expect(cache.regions.lines[10]).toBe(untouchedBefore);
+		expect(cache.regions.lines[290]).toBe(untouchedAfter);
+		expectIncrementalMatchesFull(cache, next);
+
+		next = applyCacheEdit(cache, next, (doc) => {
+			const line = doc.line(61);
+			return {
+				from: line.to,
+				to: line.to,
+				insert: '\nInserted continuation line',
+			};
+		});
+		expect(cache.lastScannedLines).toBeLessThanOrEqual(
+			REGION_BLOCK_LINES + 2
+		);
+		expectIncrementalMatchesFull(cache, next);
+
+		next = applyCacheEdit(cache, next, (doc) => {
+			const line = doc.line(62);
+			return {
+				from: line.to - 7,
+				to: line.to,
+				insert: '',
+			};
+		});
+		expectIncrementalMatchesFull(cache, next);
+	});
+
+	it('propagates state changes until region state converges again', () => {
+		let lines = Array.from({ length: 300 }, (_, index) => `Body ${index}`);
+		const cache = new RegionAnalysisCache(lines);
+		const replaceLine = (index: number, text: string): void => {
+			lines = applyCacheEdit(cache, lines, (doc) =>
+				replaceDocumentLine(doc, index, text)
+			);
+			expectIncrementalMatchesFull(cache, lines);
+		};
+
+		replaceLine(5, '```ts');
+		expect(cache.lastScannedLines).toBe(lines.length);
+		expect(regionAt(cache.regions.lines[20], 0)).toBe('codeBlock');
+		expect(regionAt(cache.regions.lines[299], 0)).toBe('codeBlock');
+
+		replaceLine(150, '```');
+		expect(regionAt(cache.regions.lines[150], 0)).toBe('codeBlock');
+		expect(regionAt(cache.regions.lines[151], 0)).toBe('text');
+
+		lines = applyCacheEdit(cache, lines, (doc) => {
+			const line = doc.line(221);
+			return {
+				from: line.from,
+				to: line.to,
+				insert: 'Body 220 edited after fence',
+			};
+		});
+		expectIncrementalMatchesFull(cache, lines);
+		expect(cache.lastScannedLines).toBeLessThanOrEqual(
+			REGION_BLOCK_LINES + 2
+		);
+	});
+
+	it('propagates comments, math, quotes and list edits', () => {
+		let lines = Array.from({ length: 160 }, (_, index) => `Line ${index}`);
+		const cache = new RegionAnalysisCache(lines);
+		const replaceLine = (index: number, text: string): void => {
+			lines = applyCacheEdit(cache, lines, (doc) =>
+				replaceDocumentLine(doc, index, text)
+			);
+			expectIncrementalMatchesFull(cache, lines);
+		};
+
+		replaceLine(3, '<!--');
+		expect(regionAt(cache.regions.lines[20], 0)).toBe('comment');
+		replaceLine(40, '-->');
+		expect(regionAt(cache.regions.lines[20], 0)).toBe('comment');
+		expect(regionAt(cache.regions.lines[41], 0)).toBe('text');
+
+		replaceLine(50, '%%');
+		replaceLine(70, '%%');
+		expect(regionAt(cache.regions.lines[60], 0)).toBe('comment');
+		expect(regionAt(cache.regions.lines[71], 0)).toBe('text');
+
+		replaceLine(42, '> quoted line');
+		replaceLine(43, '- list item');
+		replaceLine(44, '      indented code in list');
+		replaceLine(75, '$$');
+		replaceLine(100, '$$');
+		expect(regionAt(cache.regions.lines[90], 0)).toBe('math');
+		expect(regionAt(cache.regions.lines[101], 0)).toBe('text');
+	});
+
+	it('reuses closed frontmatter and falls back for unclosed frontmatter', () => {
+		let lines = ['---', 'title: test', '---'];
+		for (let index = 0; index < 180; index++) {
+			lines.push(`Body line ${index}`);
+		}
+		const cache = new RegionAnalysisCache(lines);
+		let edited = applyCacheEdit(cache, lines, (doc) => {
+			const line = doc.line(120);
+			return {
+				from: line.from,
+				to: line.to,
+				insert: 'Body line edited',
+			};
+		});
+		expect(cache.lastScannedLines).toBeLessThanOrEqual(
+			REGION_BLOCK_LINES + 2
+		);
+		expectIncrementalMatchesFull(cache, edited);
+
+		edited = applyCacheEdit(cache, edited, (doc) =>
+			replaceDocumentLine(doc, 1, 'title: changed')
+		);
+		expectIncrementalMatchesFull(cache, edited);
+		expect(regionAt(cache.regions.lines[1], 0)).toBe('frontmatter');
+
+		// Removing the closing delimiter leaves an unclosed opener, which must
+		// behave like plain text for every line.
+		edited = applyCacheEdit(cache, edited, (doc) =>
+			replaceDocumentLine(doc, 2, 'Body line 0')
+		);
+		expectIncrementalMatchesFull(cache, edited);
+		expect(regionAt(cache.regions.lines[0], 0)).toBe('text');
+		expect(regionAt(cache.regions.lines[1], 0)).toBe('text');
+
+		edited = applyCacheEdit(cache, edited, (doc) => {
+			const line = doc.line(100);
+			return { from: line.from, to: line.to, insert: 'Still unclosed' };
+		});
+		expect(cache.lastScannedLines).toBe(edited.length);
+		expectIncrementalMatchesFull(cache, edited);
+
+		// Closing frontmatter again restores normal incremental mode.
+		edited = applyCacheEdit(cache, edited, (doc) =>
+			replaceDocumentLine(doc, 2, '---')
+		);
+		expectIncrementalMatchesFull(cache, edited);
+		expect(regionAt(cache.regions.lines[1], 0)).toBe('frontmatter');
+		edited = applyCacheEdit(cache, edited, (doc) => {
+			const line = doc.line(150);
+			return { from: line.from, to: line.to, insert: 'Body line tail' };
+		});
+		expect(cache.lastScannedLines).toBeLessThanOrEqual(
+			REGION_BLOCK_LINES + 2
+		);
+		expectIncrementalMatchesFull(cache, edited);
+	});
+
+	it('handles empty, boundary, replacement and multi-change edits', () => {
+		let lines = Array.from({ length: 130 }, (_, index) => `Line ${index}`);
+		const cache = new RegionAnalysisCache(lines);
+		expectIncrementalMatchesFull(cache, lines);
+
+		let next = applyCacheEdit(cache, lines, (doc) =>
+			replaceDocumentLine(doc, 0, '# First line')
+		);
+		expectIncrementalMatchesFull(cache, next);
+
+		next = applyCacheEdit(cache, next, (doc) => {
+			const line = doc.line(doc.lines);
+			return {
+				from: line.to,
+				to: line.to,
+				insert: '\nAppended line',
+			};
+		});
+		expectIncrementalMatchesFull(cache, next);
+
+		next = applyCacheEdit(cache, next, (doc) => {
+			const from = doc.line(20).from;
+			const to = doc.line(41).from;
+			return { from, to, insert: '' };
+		});
+		expectIncrementalMatchesFull(cache, next);
+
+		next = applyCacheEdit(cache, next, (doc) => [
+			{
+				from: doc.line(10).from,
+				to: doc.line(10).to,
+				insert: 'Changed line 10',
+			},
+			{
+				from: doc.line(90).from,
+				to: doc.line(90).from,
+				insert: 'Inserted before line 90\n',
+			},
+		]);
+		expectIncrementalMatchesFull(cache, next);
+
+		const empty = new RegionAnalysisCache([]);
+		expect(empty.regions.lines).toEqual([]);
+		const blank = new RegionAnalysisCache(['']);
+		expectIncrementalMatchesFull(blank, ['']);
+		const blankEdited = applyCacheEdit(blank, [''], (doc) => ({
+			from: 0,
+			to: doc.length,
+			insert: 'TODO: first\nsecond',
+		}));
+		expectIncrementalMatchesFull(blank, blankEdited);
 	});
 });
 

@@ -3,6 +3,11 @@ import { collectMarkersFromText } from '../src/core/collect';
 import { buildMatcher, scanMatcherMatches } from '../src/core/keyword';
 import { buildNoteTreeModel, buildVaultTreeModel } from '../src/core/tree-model';
 import { MarkerTreeExpansionState } from '../src/core/ui-state';
+import {
+	analyzeMarkdownLines,
+	REGION_BLOCK_LINES,
+	RegionAnalysisCache,
+} from '../src/core/regions';
 import { VaultScanCache, filterVaultEntries } from '../src/core/vault-index';
 import type { VaultMarkerEntry } from '../src/core/vault-index';
 
@@ -117,6 +122,36 @@ describe('performance baselines', () => {
 		const elapsed = performance.now() - started;
 		expect(matched).toBeGreaterThan(0);
 		expect(elapsed).toBeLessThan(3000);
+	});
+
+	it('incrementally reanalyzes long note edits with bounded rescans', () => {
+		const lines = longNote().split('\n');
+		const cache = new RegionAnalysisCache(lines);
+		const editable: number[] = [];
+		for (let index = 0; index < lines.length; index++) {
+			if (lines[index]?.startsWith('Body text')) editable.push(index);
+		}
+		expect(editable.length).toBeGreaterThan(200);
+		let maxScanned = 0;
+		const started = performance.now();
+		for (let pass = 0; pass < 200; pass++) {
+			const lineIndex = editable[(pass * 37) % editable.length] ?? 0;
+			lines[lineIndex] = `Body text edited ${pass}`;
+			cache.update({
+				oldStartLine: lineIndex,
+				oldEndLine: lineIndex,
+				newStartLine: lineIndex,
+				newEndLine: lineIndex,
+				lineCount: lines.length,
+				getLine: (index) => lines[index] ?? '',
+			});
+			maxScanned = Math.max(maxScanned, cache.lastScannedLines);
+		}
+		const elapsed = performance.now() - started;
+		expect(maxScanned).toBeLessThanOrEqual(REGION_BLOCK_LINES + 2);
+		expect(cache.regions.lines).toHaveLength(lines.length);
+		expect(cache.regions.lines).toEqual(analyzeMarkdownLines(lines).lines);
+		expect(elapsed).toBeLessThan(2000);
 	});
 
 	it('reuses ordered cache snapshots for a 3000-note vault', () => {

@@ -284,146 +284,502 @@ function scanInlineLine(line: string, openState: InlineState): InlineScan {
 	return { spans, openState: state };
 }
 
+export const REGION_BLOCK_LINES = 64;
+
+type FrontmatterStage = 'probe' | 'inside' | 'closed';
+
+interface FenceState {
+	char: string;
+	length: number;
+	quoteDepth: number;
+}
+
+interface RegionState {
+	frontmatter: FrontmatterStage;
+	fence: FenceState | null;
+	openState: InlineState;
+	quoteDepth: number;
+	listStack: number[];
+	paragraphOpen: boolean;
+	indentedCode: boolean;
+}
+
+interface RegionBlock {
+	startState: RegionState;
+	lines: LineRegionInfo[];
+}
+
+function createInitialState(frontmatter: FrontmatterStage): RegionState {
+	return {
+		frontmatter,
+		fence: null,
+		openState: null,
+		quoteDepth: 0,
+		listStack: [],
+		paragraphOpen: false,
+		indentedCode: false,
+	};
+}
+
+function cloneRegionState(state: RegionState): RegionState {
+	return {
+		frontmatter: state.frontmatter,
+		fence: state.fence ? { ...state.fence } : null,
+		openState: state.openState,
+		quoteDepth: state.quoteDepth,
+		listStack: state.listStack.slice(),
+		paragraphOpen: state.paragraphOpen,
+		indentedCode: state.indentedCode,
+	};
+}
+
+function sameFence(left: FenceState | null, right: FenceState | null): boolean {
+	if (left === right) return true;
+	if (!left || !right) return false;
+	return (
+		left.char === right.char &&
+		left.length === right.length &&
+		left.quoteDepth === right.quoteDepth
+	);
+}
+
+function regionStatesEqual(left: RegionState, right: RegionState): boolean {
+	return (
+		left.frontmatter === right.frontmatter &&
+		left.openState === right.openState &&
+		left.quoteDepth === right.quoteDepth &&
+		left.paragraphOpen === right.paragraphOpen &&
+		left.indentedCode === right.indentedCode &&
+		sameFence(left.fence, right.fence) &&
+		left.listStack.length === right.listStack.length &&
+		left.listStack.every((value, index) => value === right.listStack[index])
+	);
+}
+
+// Classifies one line from the running document state and advances that state
+// in place. `analyzeMarkdownLines()` and the incremental cache share this step
+// so the full and incremental paths can never diverge.
+function advanceLine(line: string, state: RegionState): LineRegionInfo {
+	if (state.frontmatter === 'probe') {
+		if (FRONTMATTER_OPEN_RE.test(line)) {
+			state.frontmatter = 'inside';
+			return { base: 'frontmatter', spans: [] };
+		}
+		state.frontmatter = 'closed';
+	} else if (state.frontmatter === 'inside') {
+		if (FRONTMATTER_CLOSE_RE.test(line)) state.frontmatter = 'closed';
+		return { base: 'frontmatter', spans: [] };
+	}
+
+	if (state.fence) {
+		if (state.fence.quoteDepth > 0) {
+			const stripped = stripBlockquoteDepth(line, state.fence.quoteDepth);
+			if (stripped !== null) {
+				const closer = parseFenceCloser(stripped);
+				if (
+					closer &&
+					closer.char === state.fence.char &&
+					closer.length >= state.fence.length
+				) {
+					state.fence = null;
+				}
+				return { base: 'codeBlock', spans: [] };
+			}
+			// The blockquote ended without closing the fence: the fence ends
+			// with its container and this line is processed normally below.
+			state.fence = null;
+		} else {
+			const closer = parseFenceCloser(line);
+			if (
+				closer &&
+				closer.char === state.fence.char &&
+				closer.length >= state.fence.length
+			) {
+				state.fence = null;
+			}
+			return { base: 'codeBlock', spans: [] };
+		}
+	}
+
+	// A multi-line comment or display math block takes precedence over
+	// fence openers and code blocks inside it.
+	if (state.openState) {
+		const scanned = scanInlineLine(line, state.openState);
+		state.openState = scanned.openState;
+		state.paragraphOpen = false;
+		state.indentedCode = false;
+		return { base: 'text', spans: scanned.spans };
+	}
+
+	const quote = splitBlockquote(line);
+	if (quote.depth !== state.quoteDepth) {
+		state.quoteDepth = quote.depth;
+		// Separate containers do not share paragraph or list state.
+		state.listStack = [];
+		state.paragraphOpen = false;
+		state.indentedCode = false;
+	}
+
+	const content = quote.content;
+	if (!content.trim()) {
+		state.paragraphOpen = false;
+		return state.indentedCode
+			? { base: 'codeBlock', spans: [] }
+			: { base: 'text', spans: [] };
+	}
+
+	const opener = parseFenceOpener(content);
+	if (opener) {
+		state.fence = { ...opener, quoteDepth: quote.depth };
+		state.paragraphOpen = false;
+		state.indentedCode = false;
+		return { base: 'codeBlock', spans: [] };
+	}
+
+	const measured = measureIndent(content);
+	const rest = content.slice(measured.index);
+	let baseIndent = 0;
+	if (quote.depth === 0) {
+		while (
+			state.listStack.length > 0 &&
+			(state.listStack[state.listStack.length - 1] ?? 0) > measured.columns
+		) {
+			state.listStack.pop();
+		}
+		baseIndent = state.listStack[state.listStack.length - 1] ?? 0;
+	}
+	const relativeIndent = measured.columns - baseIndent;
+
+	// Indented code blocks (four columns relative to the current container)
+	// cannot interrupt a paragraph, matching CommonMark.
+	if (relativeIndent >= 4 && (state.indentedCode || !state.paragraphOpen)) {
+		state.indentedCode = true;
+		state.paragraphOpen = false;
+		return { base: 'codeBlock', spans: [] };
+	}
+	state.indentedCode = false;
+
+	let isListLine = false;
+	if (quote.depth === 0 && relativeIndent < 4) {
+		const listMatch = LIST_MARKER_RE.exec(rest);
+		if (listMatch) {
+			isListLine = true;
+			state.listStack.push(
+				listContentIndent(
+					measured.columns,
+					listMatch[1] ?? '',
+					listMatch[2] ?? ''
+				)
+			);
+		}
+	}
+
+	const scanned = scanInlineLine(line, null);
+	state.openState = scanned.openState;
+	state.paragraphOpen = isListLine || !ATX_HEADING_RE.test(rest);
+	return { base: 'text', spans: scanned.spans };
+}
+
 // Classifies every line of a Markdown document once. Used by the editor
 // decorations, Reading view post-processor and Marker Tree collection so all
 // three views agree on what is body text, frontmatter, code, math or a
 // comment.
 export function analyzeMarkdownLines(lines: readonly string[]): DocumentRegions {
-	const result: LineRegionInfo[] = lines.map(() => ({ base: 'text', spans: [] }));
-	if (lines.length === 0) return { lines: result };
+	if (lines.length === 0) return { lines: [] };
+	const result: LineRegionInfo[] = [];
+	let state = createInitialState('probe');
+	for (let i = 0; i < lines.length; i++) {
+		result.push(advanceLine(lines[i] ?? '', state));
+	}
+	if (state.frontmatter === 'inside') {
+		// An unclosed frontmatter opener is plain text: re-run with frontmatter
+		// detection disabled.
+		result.length = 0;
+		state = createInitialState('closed');
+		for (let i = 0; i < lines.length; i++) {
+			result.push(advanceLine(lines[i] ?? '', state));
+		}
+	}
+	return { lines: result };
+}
 
-	let start = 0;
-	const first = lines[0] ?? '';
-	if (FRONTMATTER_OPEN_RE.test(first)) {
-		for (let i = 1; i < lines.length; i++) {
-			if (FRONTMATTER_CLOSE_RE.test(lines[i] ?? '')) {
-				for (let j = 0; j <= i; j++) {
-					result[j] = { base: 'frontmatter', spans: [] };
-				}
-				start = i + 1;
+interface ScanResult {
+	infos: LineRegionInfo[];
+	blocks: RegionBlock[];
+	unclosedFrontmatter: boolean;
+}
+
+function scanWithBlocks(
+	lines: readonly string[],
+	initial: FrontmatterStage
+): ScanResult {
+	const infos: LineRegionInfo[] = [];
+	const blocks: RegionBlock[] = [];
+	const state = createInitialState(initial);
+	let blockStart = cloneRegionState(state);
+	let blockLines: LineRegionInfo[] = [];
+	for (const line of lines) {
+		if (blockLines.length >= REGION_BLOCK_LINES) {
+			blocks.push({ startState: blockStart, lines: blockLines });
+			blockStart = cloneRegionState(state);
+			blockLines = [];
+		}
+		const info = advanceLine(line, state);
+		blockLines.push(info);
+		infos.push(info);
+	}
+	if (blockLines.length > 0) {
+		blocks.push({ startState: blockStart, lines: blockLines });
+	}
+	return {
+		infos,
+		blocks,
+		unclosedFrontmatter: state.frontmatter === 'inside',
+	};
+}
+
+function scanInfos(
+	lines: readonly string[],
+	initial: FrontmatterStage
+): LineRegionInfo[] {
+	const infos: LineRegionInfo[] = [];
+	const state = createInitialState(initial);
+	for (const line of lines) infos.push(advanceLine(line, state));
+	return infos;
+}
+
+export interface RegionCacheUpdate {
+	oldStartLine: number;
+	oldEndLine: number;
+	newStartLine: number;
+	newEndLine: number;
+	lineCount: number;
+	getLine: (lineIndex: number) => string;
+}
+
+/**
+ * Incremental Markdown region analysis for an editor buffer.
+ *
+ * Lines are cached in small blocks, each paired with the state entering that
+ * block. An edit rescans from the start of the affected block using the new
+ * document's lines and stops as soon as the running state matches the cached
+ * state at the start of a later untouched block; that block and everything
+ * after it are reused. Edits that change block-level state (fences, comments,
+ * math, quotes, lists, frontmatter) propagate until state converges again.
+ */
+export class RegionAnalysisCache {
+	private blocks: RegionBlock[] = [];
+	private degraded = false;
+	private current: DocumentRegions = { lines: [] };
+	private scanCount = 0;
+
+	constructor(lines: readonly string[]) {
+		this.rebuild(lines);
+	}
+
+	/** Latest regions in document line order. Treat as read-only. */
+	get regions(): DocumentRegions {
+		return this.current;
+	}
+
+	/** Lines scanned during the most recent build or update. */
+	get lastScannedLines(): number {
+		return this.scanCount;
+	}
+
+	private rebuild(lines: readonly string[]): void {
+		const scanned = scanWithBlocks(lines, 'probe');
+		if (scanned.unclosedFrontmatter) {
+			this.degraded = true;
+			this.blocks = [];
+			this.current.lines = scanInfos(lines, 'closed');
+			this.scanCount = lines.length;
+			return;
+		}
+		this.degraded = false;
+		this.blocks = scanned.blocks;
+		this.current.lines = scanned.infos;
+		this.scanCount = lines.length;
+	}
+
+	private rebuildFreshFromChange(change: RegionCacheUpdate): void {
+		const lines: string[] = new Array<string>(Math.max(0, change.lineCount));
+		for (let index = 0; index < lines.length; index++) {
+			lines[index] = change.getLine(index);
+		}
+		this.rebuild(lines);
+	}
+
+	update(change: RegionCacheUpdate): DocumentRegions {
+		if (change.lineCount <= 0) {
+			this.degraded = false;
+			this.blocks = [];
+			this.current.lines = [];
+			this.scanCount = 0;
+			return this.current;
+		}
+		if (this.degraded) {
+			this.rebuildFreshFromChange(change);
+			return this.current;
+		}
+		const {
+			oldStartLine,
+			oldEndLine,
+			newStartLine,
+			newEndLine,
+			lineCount,
+			getLine,
+		} = change;
+		const oldTotal = this.current.lines.length;
+		if (
+			!Number.isInteger(oldStartLine) ||
+			!Number.isInteger(oldEndLine) ||
+			!Number.isInteger(newStartLine) ||
+			!Number.isInteger(newEndLine) ||
+			oldStartLine < 0 ||
+			oldEndLine < oldStartLine ||
+			oldEndLine >= oldTotal ||
+			newStartLine < 0 ||
+			newEndLine < newStartLine ||
+			newStartLine !== oldStartLine ||
+			this.blocks.length === 0
+		) {
+			this.rebuildFreshFromChange(change);
+			return this.current;
+		}
+
+		let blockStartLine = 0;
+		let blockIndex = -1;
+		for (let index = 0; index < this.blocks.length; index++) {
+			const length = this.blocks[index]?.lines.length ?? 0;
+			if (oldStartLine < blockStartLine + length) {
+				blockIndex = index;
 				break;
 			}
+			blockStartLine += length;
 		}
-	}
+		if (blockIndex === -1) {
+			this.rebuildFreshFromChange(change);
+			return this.current;
+		}
 
-	let fence: { char: string; length: number; quoteDepth: number } | null = null;
-	let openState: InlineState = null;
-	let listStack: number[] = [];
-	let paragraphOpen = false;
-	let indentedCode = false;
-	let quoteDepth = 0;
-
-	for (let i = start; i < lines.length; i++) {
-		const line = lines[i] ?? '';
-
-		if (fence) {
-			if (fence.quoteDepth > 0) {
-				const stripped = stripBlockquoteDepth(line, fence.quoteDepth);
-				if (stripped !== null) {
-					result[i] = { base: 'codeBlock', spans: [] };
-					const closer = parseFenceCloser(stripped);
-					if (closer && closer.char === fence.char && closer.length >= fence.length) {
-						fence = null;
-					}
-					continue;
-				}
-				// The blockquote ended without closing the fence: the fence ends
-				// with its container and this line is processed normally below.
-				fence = null;
-			} else {
-				result[i] = { base: 'codeBlock', spans: [] };
-				const closer = parseFenceCloser(line);
-				if (closer && closer.char === fence.char && closer.length >= fence.length) {
-					fence = null;
-				}
-				continue;
+		const delta = newEndLine - oldEndLine;
+		const candidates: { mappedStart: number; block: RegionBlock }[] = [];
+		let lineCursor = 0;
+		for (const block of this.blocks) {
+			if (lineCursor > oldEndLine) {
+				candidates.push({
+					mappedStart: lineCursor + delta,
+					block,
+				});
 			}
+			lineCursor += block.lines.length;
 		}
 
-		// A multi-line comment or display math block takes precedence over
-		// fence openers and code blocks inside it.
-		if (openState) {
-			const scanned = scanInlineLine(line, openState);
-			openState = scanned.openState;
-			result[i] = { base: 'text', spans: scanned.spans };
-			paragraphOpen = false;
-			indentedCode = false;
-			continue;
-		}
+		const prefixBlocks = this.blocks.slice(0, blockIndex);
+		const newBlocks: RegionBlock[] = prefixBlocks.slice();
+		const generated: LineRegionInfo[] = [];
+		const state = cloneRegionState(
+			this.blocks[blockIndex]!.startState
+		);
+		let blockStartState = cloneRegionState(state);
+		let blockLines: LineRegionInfo[] = [];
+		let position = blockStartLine;
+		let reuseIndex = 0;
+		let reusedOldStartLine = oldTotal;
+		let converged = false;
 
-		const quote = splitBlockquote(line);
-		if (quote.depth !== quoteDepth) {
-			quoteDepth = quote.depth;
-			// Separate containers do not share paragraph or list state.
-			listStack = [];
-			paragraphOpen = false;
-			indentedCode = false;
-		}
-
-		const content = quote.content;
-		if (!content.trim()) {
-			if (indentedCode) {
-				result[i] = { base: 'codeBlock', spans: [] };
-			}
-			paragraphOpen = false;
-			continue;
-		}
-
-		const opener = parseFenceOpener(content);
-		if (opener) {
-			result[i] = { base: 'codeBlock', spans: [] };
-			fence = { ...opener, quoteDepth: quote.depth };
-			paragraphOpen = false;
-			indentedCode = false;
-			continue;
-		}
-
-		const measured = measureIndent(content);
-		const rest = content.slice(measured.index);
-		let baseIndent = 0;
-		if (quote.depth === 0) {
+		while (position < lineCount) {
 			while (
-				listStack.length > 0 &&
-				(listStack[listStack.length - 1] ?? 0) > measured.columns
+				reuseIndex < candidates.length &&
+				candidates[reuseIndex]!.mappedStart < position
 			) {
-				listStack.pop();
+				reuseIndex++;
 			}
-			baseIndent = listStack[listStack.length - 1] ?? 0;
-		}
-		const relativeIndent = measured.columns - baseIndent;
+			const candidate = candidates[reuseIndex];
+			if (candidate && candidate.mappedStart === position) {
+				if (regionStatesEqual(state, candidate.block.startState)) {
+					if (blockLines.length > 0) {
+						newBlocks.push({
+							startState: blockStartState,
+							lines: blockLines,
+						});
+						blockLines = [];
+					}
+					for (let index = reuseIndex; index < candidates.length; index++) {
+						newBlocks.push(candidates[index]!.block);
+					}
+					reusedOldStartLine = position - delta;
+					converged = true;
+					break;
+				}
+				reuseIndex++;
+			}
 
-		// Indented code blocks (four columns relative to the current container)
-		// cannot interrupt a paragraph, matching CommonMark.
-		if (relativeIndent >= 4 && (indentedCode || !paragraphOpen)) {
-			result[i] = { base: 'codeBlock', spans: [] };
-			indentedCode = true;
-			paragraphOpen = false;
-			continue;
+			if (blockLines.length >= REGION_BLOCK_LINES) {
+				newBlocks.push({ startState: blockStartState, lines: blockLines });
+				blockStartState = cloneRegionState(state);
+				blockLines = [];
+			}
+			const info = advanceLine(getLine(position), state);
+			blockLines.push(info);
+			generated.push(info);
+			position++;
 		}
-		indentedCode = false;
 
-		let isListLine = false;
-		if (quote.depth === 0 && relativeIndent < 4) {
-			const listMatch = LIST_MARKER_RE.exec(rest);
-			if (listMatch) {
-				isListLine = true;
-				listStack.push(
-					listContentIndent(
-						measured.columns,
-						listMatch[1] ?? '',
-						listMatch[2] ?? ''
-					)
-				);
+		if (!converged && state.frontmatter === 'inside') {
+			this.rebuildFreshFromChange(change);
+			return this.current;
+		}
+		if (blockLines.length > 0) {
+			newBlocks.push({ startState: blockStartState, lines: blockLines });
+		}
+
+		const totalNewLines = newBlocks.reduce(
+			(sum, block) => sum + block.lines.length,
+			0
+		);
+		if (
+			reusedOldStartLine < blockStartLine ||
+			reusedOldStartLine > oldTotal ||
+			totalNewLines !== lineCount
+		) {
+			this.rebuildFreshFromChange(change);
+			return this.current;
+		}
+
+		const coalesced: RegionBlock[] = [];
+		for (const block of newBlocks) {
+			const previous = coalesced[coalesced.length - 1];
+			if (
+				previous &&
+				previous.lines.length + block.lines.length <= REGION_BLOCK_LINES
+			) {
+				coalesced[coalesced.length - 1] = {
+					startState: previous.startState,
+					lines: previous.lines.concat(block.lines),
+				};
+			} else {
+				coalesced.push(block);
 			}
 		}
+		this.blocks = coalesced;
 
-		const scanned = scanInlineLine(line, null);
-		openState = scanned.openState;
-		result[i] = { base: 'text', spans: scanned.spans };
-		paragraphOpen = isListLine || !ATX_HEADING_RE.test(rest);
+		const removeCount = reusedOldStartLine - blockStartLine;
+		if (generated.length > 8192) {
+			const prefix = this.current.lines.slice(0, blockStartLine);
+			const reused = this.current.lines.slice(reusedOldStartLine);
+			this.current.lines = prefix.concat(generated, reused);
+		} else {
+			this.current.lines.splice(
+				blockStartLine,
+				removeCount,
+				...generated
+			);
+		}
+		this.scanCount = generated.length;
+		return this.current;
 	}
-
-	return { lines: result };
 }
 
 export function analyzeMarkdownRegions(
