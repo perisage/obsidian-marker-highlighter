@@ -1,8 +1,13 @@
 import {
 	normalizeKeyword,
 } from './markers';
-import { normalizeItem } from './style';
-import type { CompiledMatcher, MarkerItem, MatcherEntry } from './types';
+import { buildMarkerVisual, normalizeItem } from './style';
+import type {
+	CompiledMatcher,
+	MarkerItem,
+	MarkerVisual,
+	MatcherEntry,
+} from './types';
 
 export {
 	deriveMarkerName,
@@ -176,16 +181,22 @@ function compileEntryPatterns(
 export function buildMatcher(settings?: { items?: unknown } | null): CompiledMatcher {
 	const seen = new Set<string>();
 	const entries: MatcherEntry[] = [];
+	const visuals = new Map<MarkerItem, MarkerVisual>();
 
 	for (const raw of settings && Array.isArray(settings.items) ? settings.items : []) {
 		const item = normalizeItem(raw);
 		if (!item.enabled) continue;
+		let visual = visuals.get(item);
+		if (!visual) {
+			visual = buildMarkerVisual(item);
+			visuals.set(item, visual);
+		}
 		for (const rawKeyword of item.keywords) {
 			const core = normalizeKeyword(rawKeyword);
 			const key = core.toLowerCase();
 			if (!core || seen.has(key)) continue;
 			seen.add(key);
-			entries.push({ core, item, priority: 0 });
+			entries.push({ core, item, priority: 0, visual });
 		}
 	}
 
@@ -298,19 +309,25 @@ export function scanMatcherMatches(
 		entries: readonly MatcherEntry[]
 	): void => {
 		if (!regexp) return;
-		const flags = regexp.flags.includes('g')
-			? regexp.flags
-			: `${regexp.flags}g`;
-		const re = new RegExp(regexp.source, flags);
-		let match: RegExpExecArray | null;
-		while ((match = re.exec(text)) !== null) {
-			if (match[0] === '') {
-				re.lastIndex++;
-				continue;
+		// Reuse the matcher's own global regex stream instead of cloning it per
+		// call; reset lastIndex before and after so no state leaks between scans.
+		const re = regexp.flags.includes('g')
+			? regexp
+			: new RegExp(regexp.source, `${regexp.flags}g`);
+		re.lastIndex = 0;
+		try {
+			let match: RegExpExecArray | null;
+			while ((match = re.exec(text)) !== null) {
+				if (match[0] === '') {
+					re.lastIndex++;
+					continue;
+				}
+				const resolved = resolveMatchWithEntries(entries, match);
+				if (!resolved) continue;
+				candidates.push({ ...resolved, rawIndex: match.index });
 			}
-			const resolved = resolveMatchWithEntries(entries, match);
-			if (!resolved) continue;
-			candidates.push({ ...resolved, rawIndex: match.index });
+		} finally {
+			re.lastIndex = 0;
 		}
 	};
 	scanStream(compiled.regexp, compiled.regexpEntries ?? compiled.entries);

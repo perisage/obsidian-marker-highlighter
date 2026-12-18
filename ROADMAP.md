@@ -13,8 +13,8 @@
 - 笔记内快捷导航与插入：命令 `Jump to next marker` / `Jump to previous marker`（可绑定快捷键，支持实时预览、源码模式与阅读模式，首尾循环）；`Insert marker…` 在光标处插入（可选已启用关键字列表或自定义输入，单行选区预填关键字）；`Wrap selection as marker…` 将选中文本包装为 `TODO: 选中内容` 并保持选区与方向；编辑器右键菜单提供两项入口；全部通过范围替换完成，保留原生撤销栈
 - 设置页：中英文界面随 Obsidian 语言切换（`src/i18n`，`zh*` → 中文，其余 → 英文；标记名与关键字不翻译）；自定义标记与内置预设分区展示，操作按钮位于各自分区标题内；内置预设默认锁定，可解锁编辑；关键字芯片编辑与名称校验；自定义卡片支持鼠标/触屏拖动排序；`Reset to Defaults` 确认前列出具体影响范围并保留自定义标记；支持复制或下载带版本号的配置 JSON，可通过粘贴 JSON 或选择文件导入，导入前列出新增 / 覆盖 / 移除差异并处理重名与重复关键字冲突；删除有确认与 5 秒 Undo；预设与默认定义不一致时设置页显示一次性可关闭的升级提示并可直达 `Reset to Defaults`；设置页内置匹配测试面板：输入示例文本即时列出命中位置（行/列）、标记、关键字、优先级与区分大小写标记，并提示重复关键字与被更高优先级覆盖的匹配，与编辑器共用 `buildMatcher`/共享扫描器且不写入任何设置；已拆分为 `tab.ts` 外壳、`markers/controller.ts`、`markers/sections.ts`、`markers/editor.ts`、`markers/match-tester.ts`、`markers/drag.ts`、`markers/definitions.ts`、`search.ts`、`controls/` 与 `modals.ts`
 - 设置搜索（Obsidian 1.13+）：声明式定义细分到分区标题（别名包含 Add Marker / Reset to Defaults / Edit Presets）与每个自定义标记、内置预设，并包含独立的 Match tester 定义（索引匹配测试与大小写敏感别名）；索引名称、关键字与中英文别名（概览另含 Export Config / Import Config 及导出导入搜索词）；1.7.2–1.12 走 `display()` 回退
-- 匹配实现要点：启用关键字按较长优先（同长度按配置顺序）获得唯一优先级；默认不区分大小写与区分大小写关键字分别编译为正则流，由共享 `scanMatcherMatches` 合并、去重叠后供编辑区、阅读模式、Marker Tree 与匹配测试器共用；默认整词边界仅对 ASCII `[A-Za-z0-9_]` 生效；不自动补加或去掉冒号
-- 质量现状：`pnpm run build`、`pnpm test`（175 个 Vitest 用例，含核心逻辑、交互纯函数、配置导入导出、Marker Tree 筛选与视图模型/keyed diff、全库索引过滤与缓存计划及生命周期、全库索引器脏路径快速校验与竞态、全库扫描结果比较、标签就地同步、长笔记与 300 笔记性能基准、匹配测试与大小写敏感、i18n、CSS lint 守卫）、`pnpm run lint` 通过（0 errors、0 warnings）；`scripts/check-css.mjs` 已接入 lint，禁止 `!important` 及 Obsidian CSS lint 标记为部分支持/不兼容的特性（如 `clip-path`、`:has()`、容器查询等）；`pnpm run release:check` 串联构建、测试、lint 与 `scripts/release-check.mjs`，按 `docs/release-checklist.md` 覆盖 Releases、Network requests、Behavior、CSS lint、Dependencies、Code obfuscation 与 Build verification 七类发版审核检查
+- 匹配实现要点：启用关键字按较长优先（同长度按配置顺序）获得唯一优先级；默认不区分大小写与区分大小写关键字分别编译为正则流，由共享 `scanMatcherMatches` 合并、去重叠后供编辑区、阅读模式、Marker Tree 与匹配测试器共用；`buildMatcher()` 为每个标记预计算 `entry.visual`（规范化后的 `scope`/`indicator` 与 `className`/`inlineStyle`），各视图命中时直接复用；`scanMatcherMatches()` 直接复用编译后的全局正则流（每次扫描前与 `finally` 重置 `lastIndex`，仅缺少 `g` 时克隆回退），收集器/编辑区/阅读模式/测试器每行只扫描一次、无重复预检，`matcherHasPattern()` 移出逐行循环；匹配测试器按 entry 预编译覆盖检测正则并逐行重置 `lastIndex`；默认整词边界仅对 ASCII `[A-Za-z0-9_]` 生效；不自动补加或去掉冒号
+- 质量现状：`pnpm run build`、`pnpm test`（180 个 Vitest 用例，含核心逻辑、交互纯函数、配置导入导出、Marker Tree 筛选与视图模型/keyed diff、全库索引过滤与缓存计划及生命周期、全库索引器脏路径快速校验与竞态、全库扫描结果比较、标签就地同步、长笔记重复扫描、300 笔记与 3000 笔记缓存快照性能基准、匹配测试与大小写敏感、i18n、CSS lint 守卫）、`pnpm run lint` 通过（0 errors、0 warnings）；`scripts/check-css.mjs` 已接入 lint，禁止 `!important` 及 Obsidian CSS lint 标记为部分支持/不兼容的特性（如 `clip-path`、`:has()`、容器查询等）；`pnpm run release:check` 串联构建、测试、lint 与 `scripts/release-check.mjs`，按 `docs/release-checklist.md` 覆盖 Releases、Network requests、Behavior、CSS lint、Dependencies、Code obfuscation 与 Build verification 七类发版审核检查
 
 ## 设计约束
 
@@ -30,10 +30,6 @@
 ## 待评估的优化项
 
 以下为 `1.15.3` 之后对启动速度、运行时性能、内存安全与代码规范做只读审查后整理的候选优化项，均**待评估**；逐项审核通过后再实施，完成后从本清单移除并同步到「当前基线」。
-
-### P0：优先收益
-
-- **P0-3 文本扫描热路径反复创建正则与样式字符串**（`src/core/keyword.ts`、`src/core/collect.ts`、`src/editor/codemirror.ts`、`src/editor/reading-view.ts`）：`scanMatcherMatches()` 每次克隆正则，逐命中/逐行重复计算样式、class 与规范化 scope/indicator，`matcherHasPattern()` 位于逐行循环内。计划：复用 `compiled.regexp`（扫描前重置 `lastIndex`）、构建 matcher 时预计算样式与归一化字段、将模式检查移出循环。
 
 ### P1：值得关注
 

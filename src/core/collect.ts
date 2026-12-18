@@ -1,6 +1,5 @@
 import {
 	matcherHasPattern,
-	matcherMatchesText,
 	scanMatcherMatches,
 } from './keyword';
 import {
@@ -65,6 +64,9 @@ export function collectMarkersFromText(
 	text: string | null | undefined,
 	compiled: CompiledMatcher | null | undefined
 ): MarkerTreeScan {
+	if (!compiled || !matcherHasPattern(compiled)) {
+		return { groups: [], total: 0 };
+	}
 	const lines = (text || '').split(/\r?\n/);
 	const regions = analyzeMarkdownLines(lines);
 	const groups: MarkerTreeHeadingGroup[] = [];
@@ -100,8 +102,7 @@ export function collectMarkersFromText(
 			}
 		}
 
-		if (!compiled || !matcherHasPattern(compiled)) continue;
-		if (!matcherMatchesText(compiled, line)) continue;
+		if (!line) continue;
 
 		const matches = scanMatcherMatches(compiled, line).filter((resolved) =>
 			isMatchHighlightable(resolved.entry.item, lineInfo, resolved.index)

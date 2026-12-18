@@ -6,11 +6,7 @@ import {
 	type EditorView,
 	type ViewUpdate,
 } from '@codemirror/view';
-import {
-	matcherHasPattern,
-	matcherMatchesText,
-	scanMatcherMatches,
-} from '../core/keyword';
+import { matcherHasPattern, scanMatcherMatches } from '../core/keyword';
 import {
 	analyzeMarkdownLines,
 	isMatchHighlightable,
@@ -18,17 +14,11 @@ import {
 	type DocumentRegions,
 	type LineRegionInfo,
 } from '../core/regions';
-import {
-	buildInlineStyle,
-	normalizeIndicator,
-	normalizeScope,
-	tagClasses,
-} from '../core/style';
 import type {
 	CompiledMatcher,
 	HighlightRuntime,
 	MarkerIndicator,
-	MarkerItem,
+	MarkerVisual,
 } from '../core/types';
 
 // Used to force existing editor views to rebuild their decorations after a
@@ -37,12 +27,11 @@ export const refreshEffect = StateEffect.define<null>();
 
 interface ParagraphSeed {
 	line: number;
-	item: MarkerItem;
-	indicator: MarkerIndicator;
+	visual: MarkerVisual;
 }
 
 interface IndicatorVisual {
-	item: MarkerItem;
+	visual: MarkerVisual;
 	indicator: Exclude<MarkerIndicator, 'none'>;
 }
 
@@ -129,22 +118,21 @@ function buildDecorations(
 	if (!matcherHasPattern(compiled)) return Decoration.none;
 	const doc = view.state.doc;
 	const decorations: Range<Decoration>[] = [];
-	const paragraphBgLines = new Map<number, MarkerItem>();
+	const paragraphBgLines = new Map<number, MarkerVisual>();
 	const indicatorLines = new Map<number, IndicatorVisual>();
-	const inlineLineScopes = new Map<number, MarkerItem>();
+	const inlineLineScopes = new Map<number, MarkerVisual>();
 	const paragraphSeeds: ParagraphSeed[] = [];
 
 	for (const lineNumber of visibleLineNumbers(view)) {
 		const line = doc.line(lineNumber);
-		if (!line.text || !matcherMatchesText(compiled, line.text)) continue;
+		if (!line.text) continue;
 		const lineInfo = lineRegionInfoAt(regions, lineNumber - 1);
 		for (const resolved of scanMatcherMatches(compiled, line.text)) {
 			const item = resolved.entry.item;
+			const visual = resolved.entry.visual;
 			// Frontmatter and comments are always skipped; code blocks and
 			// inline code are skipped unless this marker opts into the region.
 			if (!isMatchHighlightable(item, lineInfo, resolved.index)) continue;
-			const scope = normalizeScope(item.scope);
-			const indicator = normalizeIndicator(item.indicator);
 			const from = line.from + resolved.index;
 			const to = line.from + resolved.end;
 
@@ -153,23 +141,26 @@ function buildDecorations(
 			if (to > from) {
 				decorations.push(
 					Decoration.mark({
-						class: tagClasses(item),
-						attributes: { style: buildInlineStyle(item) },
+						class: visual.className,
+						attributes: { style: visual.inlineStyle },
 					}).range(from, to)
 				);
 			}
 
-			if (scope === 'line' && !inlineLineScopes.has(lineNumber)) {
-				inlineLineScopes.set(lineNumber, item);
+			if (visual.scope === 'line' && !inlineLineScopes.has(lineNumber)) {
+				inlineLineScopes.set(lineNumber, visual);
 			}
-			if (scope === 'paragraph') {
-				paragraphSeeds.push({ line: lineNumber, item, indicator });
+			if (visual.scope === 'paragraph') {
+				paragraphSeeds.push({ line: lineNumber, visual });
 			}
 			// Indicators belong to the source line that actually contains the
 			// match. Paragraph borders are extended below; the short line-start
 			// bar is never copied onto every line of the paragraph.
-			if (indicator !== 'none' && !indicatorLines.has(lineNumber)) {
-				indicatorLines.set(lineNumber, { item, indicator });
+			if (visual.indicator !== 'none' && !indicatorLines.has(lineNumber)) {
+				indicatorLines.set(lineNumber, {
+					visual,
+					indicator: visual.indicator,
+				});
 			}
 		}
 	}
@@ -178,21 +169,21 @@ function buildDecorations(
 	// around the matched line within the same base region.
 	for (const seed of paragraphSeeds) {
 		for (const n of paragraphLines(view, seed.line, regions)) {
-			if (!paragraphBgLines.has(n)) paragraphBgLines.set(n, seed.item);
-			if (seed.indicator === 'line' && !indicatorLines.has(n)) {
-				indicatorLines.set(n, { item: seed.item, indicator: 'line' });
+			if (!paragraphBgLines.has(n)) paragraphBgLines.set(n, seed.visual);
+			if (seed.visual.indicator === 'line' && !indicatorLines.has(n)) {
+				indicatorLines.set(n, { visual: seed.visual, indicator: 'line' });
 			}
 		}
 	}
 
-	for (const [lineNumber, item] of inlineLineScopes) {
+	for (const [lineNumber, visual] of inlineLineScopes) {
 		const line = doc.line(lineNumber);
 		const end = line.from + line.text.trimEnd().length;
 		if (end <= line.from) continue;
 		decorations.push(
 			Decoration.mark({
 				class: 'cc-scope-line',
-				attributes: { style: buildInlineStyle(item) },
+				attributes: { style: visual.inlineStyle },
 			}).range(line.from, end)
 		);
 	}
@@ -202,21 +193,21 @@ function buildDecorations(
 		...indicatorLines.keys(),
 	]);
 	for (const lineNumber of Array.from(decoratedLines).sort((a, b) => a - b)) {
-		const bgItem = paragraphBgLines.get(lineNumber);
+		const bgVisual = paragraphBgLines.get(lineNumber);
 		const indicatorVisual = indicatorLines.get(lineNumber);
 		const classes: string[] = [];
-		if (bgItem) classes.push('cc-paragraph-bg');
+		if (bgVisual) classes.push('cc-paragraph-bg');
 		if (indicatorVisual?.indicator === 'marker') {
 			classes.push('cc-indicator-marker');
 		} else if (indicatorVisual?.indicator === 'line') {
 			classes.push('cc-indicator-line');
 		}
-		const styleItem = indicatorVisual?.item ?? bgItem;
-		if (classes.length === 0 || !styleItem) continue;
+		const styleVisual = indicatorVisual?.visual ?? bgVisual;
+		if (classes.length === 0 || !styleVisual) continue;
 		decorations.push(
 			Decoration.line({
 				class: classes.join(' '),
-				attributes: { style: buildInlineStyle(styleItem) },
+				attributes: { style: styleVisual.inlineStyle },
 			}).range(doc.line(lineNumber).from)
 		);
 	}

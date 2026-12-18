@@ -2,7 +2,6 @@ import {
 	buildEntryPattern,
 	buildMatcher,
 	matcherHasPattern,
-	matcherMatchesText,
 	scanMatcherMatches,
 } from './keyword';
 import { deriveMarkerName, normalizeKeyword } from './markers';
@@ -111,11 +110,18 @@ export function testMatcher(
 		return { hits, shadowed, conflicts };
 	}
 
+	const entryMatchers = compiled.entries.map((entry) => ({
+		entry,
+		regexp: new RegExp(
+			buildEntryPattern(entry.core, entry.item),
+			entry.item.caseSensitive === true ? 'gm' : 'gim'
+		),
+	}));
 	const lines = source.split(/\r?\n/);
 	const regions = analyzeMarkdownLines(lines);
 	for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
 		const line = lines[lineIndex] ?? '';
-		if (!line || !matcherMatchesText(compiled, line)) continue;
+		if (!line) continue;
 		const lineInfo = lineRegionInfoAt(regions, lineIndex);
 		const lineHits: MatchTesterHit[] = scanMatcherMatches(compiled, line)
 			.filter((resolved) =>
@@ -136,52 +142,52 @@ export function testMatcher(
 		hits.push(...lineHits);
 
 		const seenShadow = new Set<string>();
-		for (const entry of compiled.entries) {
-			const pattern = buildEntryPattern(entry.core, entry.item);
-			const re = new RegExp(
-				pattern,
-				entry.item.caseSensitive === true ? 'gm' : 'gim'
-			);
-			let match: RegExpExecArray | null;
-			while ((match = re.exec(line)) !== null) {
-				if (match[0] === '') {
-					re.lastIndex++;
-					continue;
+		for (const { entry, regexp: re } of entryMatchers) {
+			re.lastIndex = 0;
+			try {
+				let match: RegExpExecArray | null;
+				while ((match = re.exec(line)) !== null) {
+					if (match[0] === '') {
+						re.lastIndex++;
+						continue;
+					}
+					const matched = match[1];
+					if (!matched) continue;
+					const end = match.index + match[0].length;
+					const index = end - matched.length;
+					if (!isMatchHighlightable(entry.item, lineInfo, index)) continue;
+					const isWinning = lineHits.some(
+						(hit) =>
+							hit.priority === entry.priority &&
+							hit.index === index &&
+							hit.end === end
+					);
+					if (isWinning) continue;
+					const winner = lineHits.find(
+						(hit) => index < hit.end && end > hit.index
+					);
+					if (!winner) continue;
+					const key = `${entry.priority}:${index}:${end}`;
+					if (seenShadow.has(key)) continue;
+					seenShadow.add(key);
+					shadowed.push({
+						line: lineIndex + 1,
+						column: index + 1,
+						matched,
+						keyword: entry.core,
+						marker: displayMarkerName(entry.item),
+						priority: entry.priority,
+						item: entry.item,
+						winner: {
+							matched: winner.matched,
+							keyword: winner.keyword,
+							marker: winner.marker,
+							priority: winner.priority,
+						},
+					});
 				}
-				const matched = match[1];
-				if (!matched) continue;
-				const end = match.index + match[0].length;
-				const index = end - matched.length;
-				if (!isMatchHighlightable(entry.item, lineInfo, index)) continue;
-				const isWinning = lineHits.some(
-					(hit) =>
-						hit.priority === entry.priority &&
-						hit.index === index &&
-						hit.end === end
-				);
-				if (isWinning) continue;
-				const winner = lineHits.find(
-					(hit) => index < hit.end && end > hit.index
-				);
-				if (!winner) continue;
-				const key = `${entry.priority}:${index}:${end}`;
-				if (seenShadow.has(key)) continue;
-				seenShadow.add(key);
-				shadowed.push({
-					line: lineIndex + 1,
-					column: index + 1,
-					matched,
-					keyword: entry.core,
-					marker: displayMarkerName(entry.item),
-					priority: entry.priority,
-					item: entry.item,
-					winner: {
-						matched: winner.matched,
-						keyword: winner.keyword,
-						marker: winner.marker,
-						priority: winner.priority,
-					},
-				});
+			} finally {
+				re.lastIndex = 0;
 			}
 		}
 	}

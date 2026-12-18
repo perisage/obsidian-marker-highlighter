@@ -8,18 +8,7 @@ import {
 	markerAllowsRegion,
 	matcherUsesRegion,
 } from '../core/regions';
-import {
-	buildInlineStyle,
-	normalizeIndicator,
-	normalizeScope,
-	tagClasses,
-} from '../core/style';
-import type {
-	CompiledMatcher,
-	MarkerIndicator,
-	MarkerItem,
-	MarkerScope,
-} from '../core/types';
+import type { CompiledMatcher, MarkerVisual } from '../core/types';
 
 // Elements that are never note content. Rendered code blocks/inline code,
 // math and frontmatter/Properties are handled by the shared region classifier
@@ -44,12 +33,6 @@ const BLOCK_TAGS = new Set([
 	'DD',
 	'FIGCAPTION',
 ]);
-
-interface BlockVisual {
-	item: MarkerItem;
-	scope: MarkerScope;
-	indicator: MarkerIndicator;
-}
 
 function findBlockElement(node: Text, root: HTMLElement): HTMLElement {
 	let el: Element | null = node.parentElement;
@@ -100,11 +83,10 @@ function wrapTextNode(
 	node: Text,
 	compiled: CompiledMatcher,
 	root: HTMLElement,
-	visuals: Map<HTMLElement, BlockVisual>
+	visuals: Map<HTMLElement, MarkerVisual>
 ): void {
 	const text = node.nodeValue;
-	if (!text || !matcherMatchesText(compiled, text)) return;
-	if (!node.parentNode) return;
+	if (!text || !node.parentNode) return;
 	const parentEl = node.parentElement;
 	const region = classifyReadingRegion(parentEl);
 
@@ -114,6 +96,7 @@ function wrapTextNode(
 
 	for (const resolved of scanMatcherMatches(compiled, text)) {
 		const item = resolved.entry.item;
+		const visual = resolved.entry.visual;
 		if (!markerAllowsRegion(item, region)) continue;
 
 		if (item.matchMode === 'line-start') {
@@ -123,13 +106,14 @@ function wrapTextNode(
 			}
 		}
 
-		const scope = normalizeScope(item.scope);
-		const indicator = normalizeIndicator(item.indicator);
-		if (scope !== 'keyword' || indicator !== 'none') {
+		if (visual.scope !== 'keyword' || visual.indicator !== 'none') {
 			if (!block) block = findBlockElement(node, root);
 			const existing = visuals.get(block);
-			if (!existing || (existing.scope === 'keyword' && scope !== 'keyword')) {
-				visuals.set(block, { item, scope, indicator });
+			if (
+				!existing ||
+				(existing.scope === 'keyword' && visual.scope !== 'keyword')
+			) {
+				visuals.set(block, visual);
 			}
 		}
 
@@ -139,8 +123,8 @@ function wrapTextNode(
 			);
 		}
 		const span = createSpan();
-		span.className = `${tagClasses(item)} cc-reading-marker`;
-		span.setAttribute('style', buildInlineStyle(item));
+		span.className = `${visual.className} cc-reading-marker`;
+		span.setAttribute('style', visual.inlineStyle);
 		span.textContent = resolved.matched;
 		frag.appendChild(span);
 		last = resolved.end;
@@ -153,7 +137,7 @@ function wrapTextNode(
 	node.parentNode.replaceChild(frag, node);
 }
 
-function applyBlockVisual(block: HTMLElement, visual: BlockVisual): void {
+function applyBlockVisual(block: HTMLElement, visual: MarkerVisual): void {
 	const classes: string[] = [];
 	if (visual.scope === 'line') classes.push('cc-reading-line');
 	else if (visual.scope === 'paragraph') classes.push('cc-reading-paragraph');
@@ -162,7 +146,7 @@ function applyBlockVisual(block: HTMLElement, visual: BlockVisual): void {
 	if (classes.length === 0) return;
 
 	for (const cls of classes) block.classList.add(cls);
-	const style = buildInlineStyle(visual.item);
+	const style = visual.inlineStyle;
 	const existing = block.getAttribute('style');
 	block.setAttribute('style', existing ? `${existing};${style}` : style);
 }
@@ -188,7 +172,7 @@ export function decorateReadingView(
 	});
 	const nodes: Text[] = [];
 	while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-	const visuals = new Map<HTMLElement, BlockVisual>();
+	const visuals = new Map<HTMLElement, MarkerVisual>();
 	nodes.forEach((node) => wrapTextNode(node, compiled, root, visuals));
 	for (const [block, visual] of visuals) applyBlockVisual(block, visual);
 }

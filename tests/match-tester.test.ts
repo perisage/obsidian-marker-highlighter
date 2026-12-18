@@ -102,6 +102,46 @@ describe('case-sensitive keyword matching', () => {
 			'Loose short',
 		]);
 	});
+
+	it('reuses compiled regex streams and resets lastIndex after every scan', () => {
+		const exact = marker({
+			name: 'Exact',
+			keywords: ['TODO:'],
+			caseSensitive: true,
+		});
+		const loose = marker({ name: 'Loose', keywords: ['TODO'] });
+		const compiled = buildMatcher({ items: [exact, loose] });
+		const sample = 'TODO: one\ntodo: two\nTODO three';
+		const snapshot = () =>
+			scanMatcherMatches(compiled, sample).map(
+				(hit) => `${hit.entry.item.name}:${hit.index}:${hit.matched}`
+			);
+
+		const first = snapshot();
+		expect(compiled.regexp?.lastIndex).toBe(0);
+		expect(compiled.caseRegexp?.lastIndex).toBe(0);
+		expect(snapshot()).toEqual(first);
+		expect(scanMatcherMatches(compiled, 'plain text without markers')).toEqual(
+			[]
+		);
+		expect(compiled.regexp?.lastIndex).toBe(0);
+		expect(compiled.caseRegexp?.lastIndex).toBe(0);
+		compiled.regexp!.lastIndex = 4;
+		compiled.caseRegexp!.lastIndex = 4;
+		expect(snapshot()).toEqual(first);
+		expect(compiled.regexp?.lastIndex).toBe(0);
+		expect(compiled.caseRegexp?.lastIndex).toBe(0);
+
+		// Non-global streams still work through the cloned fallback.
+		const fallback = {
+			...compiled,
+			regexp: new RegExp(compiled.regexp!.source, 'im'),
+		};
+		expect(
+			scanMatcherMatches(fallback, 'TODO: one').map((hit) => hit.matched)
+		).toEqual(['TODO:']);
+		expect(fallback.regexp.lastIndex).toBe(0);
+	});
 });
 
 describe('match tester', () => {
@@ -174,6 +214,25 @@ describe('match tester', () => {
 			result.hits.map((hit) => `${hit.line}:${hit.matched}`)
 		).toEqual(['2:FIXME:', '3:NOTE:']);
 		expect(result.hits[0]?.item.caseSensitive).toBe(true);
+	});
+
+	it('resets precompiled shadow regexes between repeated lines', () => {
+		const exact = marker({
+			name: 'Exact',
+			keywords: ['FIXME:'],
+			caseSensitive: true,
+		});
+		const loose = marker({ name: 'Loose', keywords: ['FIXME'] });
+		const result = testMatcher(
+			[exact, loose],
+			'FIXME: one\nFIXME: two\nfixme three'
+		);
+		expect(
+			result.hits.map((hit) => `${hit.line}:${hit.matched}`)
+		).toEqual(['1:FIXME:', '2:FIXME:', '3:fixme']);
+		expect(
+			result.shadowed.map((shadow) => `${shadow.line}:${shadow.keyword}`)
+		).toEqual(['1:FIXME', '2:FIXME']);
 	});
 
 	it('reports duplicate keywords that the matcher ignores', () => {

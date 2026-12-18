@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { collectMarkersFromText } from '../src/core/collect';
-import { buildMatcher } from '../src/core/keyword';
+import { buildMatcher, scanMatcherMatches } from '../src/core/keyword';
 import { buildNoteTreeModel, buildVaultTreeModel } from '../src/core/tree-model';
 import { MarkerTreeExpansionState } from '../src/core/ui-state';
 import { VaultScanCache, filterVaultEntries } from '../src/core/vault-index';
@@ -98,6 +98,25 @@ describe('performance baselines', () => {
 		expect(result.total).toBe(150);
 		expect(model.groups).toHaveLength(25);
 		expect(elapsed).toBeLessThan(1000);
+	});
+
+	it('rescans a long note and per-line text repeatedly within budget', () => {
+		const text = longNote();
+		const sampleLines = text.split('\n').slice(0, 400);
+		const started = performance.now();
+		for (let pass = 0; pass < 5; pass++) {
+			const scan = collectMarkersFromText(text, compiled);
+			expect(scan.total).toBe(200);
+		}
+		let matched = 0;
+		for (let pass = 0; pass < 5; pass++) {
+			for (const line of sampleLines) {
+				matched += scanMatcherMatches(compiled, line).length;
+			}
+		}
+		const elapsed = performance.now() - started;
+		expect(matched).toBeGreaterThan(0);
+		expect(elapsed).toBeLessThan(3000);
 	});
 
 	it('reuses ordered cache snapshots for a 3000-note vault', () => {

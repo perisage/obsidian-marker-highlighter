@@ -49,6 +49,14 @@ export interface MarkerItem {
 	ignoredKeywordWarnings: string[];
 }
 
+/** Precomputed visual hints shared by every view that renders a marker. */
+export interface MarkerVisual {
+	scope: MarkerScope;
+	indicator: MarkerIndicator;
+	className: string;
+	inlineStyle: string;
+}
+
 /** One enabled keyword inside a compiled matcher. */
 export interface MatcherEntry {
 	/** Normalized keyword that this regex capture group represents. */
@@ -56,6 +64,8 @@ export interface MatcherEntry {
 	item: MarkerItem;
 	/** 1-based match priority: longer keywords come first, then config order. */
 	priority: number;
+	/** Normalized scope/indicator and prebuilt class/style strings. */
+	visual: MarkerVisual;
 }
 
 export interface CompiledMatcher {

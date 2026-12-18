@@ -2,7 +2,6 @@ import {
 	groupMarkersByType,
 	mergeTypeOrder,
 } from './grouping';
-import { buildInlineStyle, tagClasses } from './style';
 import { filterMarkerTree, normalizeTreeFilterQuery } from './tree-filter';
 import type { MarkerTreeExpansionState } from './ui-state';
 import type { VaultFilterResult } from './vault-index';
@@ -135,8 +134,8 @@ function typeGroupSignature(
 		count,
 		entry.core,
 		marker.name,
-		buildInlineStyle(marker),
-		tagClasses(marker),
+		entry.visual.inlineStyle,
+		entry.visual.className,
 	]);
 }
 

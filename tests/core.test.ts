@@ -57,6 +57,7 @@ import {
 	normalizeMatchRegions,
 	normalizeScope,
 	normalizeStyle,
+	tagClasses,
 } from '../src/core/style';
 import { filterMarkerTree } from '../src/core/tree-filter';
 import type { MarkerItem } from '../src/core/types';
@@ -185,6 +186,50 @@ describe('built-in preset matcher', () => {
 });
 
 describe('custom keyword matcher', () => {
+	it('precomputes normalized visual fields once per marker', () => {
+		const compiled = buildMatcher({
+			items: [
+				{
+					keyword: 'TODO:',
+					style: 'pill',
+					radius: 12,
+					scope: 'weird',
+					indicator: 'line',
+					color: '#e0f78f',
+					borderColor: '#8ba31e',
+					borderWidth: 1,
+				},
+				{
+					name: 'Multi',
+					keywords: ['WIP:', 'FIXME:'],
+					style: 'rounded',
+					radius: 4,
+					color: '#fff3a3',
+				},
+			],
+		});
+		for (const entry of compiled.entries) {
+			expect(entry.visual.scope).toBe(normalizeScope(entry.item.scope));
+			expect(entry.visual.indicator).toBe(
+				normalizeIndicator(entry.item.indicator)
+			);
+			expect(entry.visual.className).toBe(tagClasses(entry.item));
+			expect(entry.visual.inlineStyle).toBe(buildInlineStyle(entry.item));
+		}
+		const legacy = compiled.entries.find((entry) => entry.core === 'TODO:');
+		expect(legacy?.item.name).toBe('TODO');
+		expect(legacy?.visual.scope).toBe('keyword');
+		expect(legacy?.visual.indicator).toBe('line');
+		expect(legacy?.visual.className).toBe('cc-tag cc-style-pill');
+		expect(legacy?.visual.inlineStyle).toContain('--cc-bg:#e0f78f');
+		expect(legacy?.visual.inlineStyle).toContain('--cc-radius:12px');
+
+		const wip = compiled.entries.find((entry) => entry.core === 'WIP:');
+		const fixme = compiled.entries.find((entry) => entry.core === 'FIXME:');
+		expect(wip?.item).toBe(fixme?.item);
+		expect(wip?.visual).toBe(fixme?.visual);
+	});
+
 	it('matches bare custom keyword without requiring a colon', () => {
 		const matcher = buildMatcher({
 			items: [customItem({ keywords: ['TODO'] })],
@@ -1019,6 +1064,25 @@ describe('preset reset', () => {
 });
 
 describe('Marker Tree collection and grouping', () => {
+	it('returns an empty scan without reading lines when no pattern is active', () => {
+		const text = '# Heading\nTODO: first\nFIXME: second';
+		expect(collectMarkersFromText(text, null)).toEqual({
+			groups: [],
+			total: 0,
+		});
+		expect(collectMarkersFromText(text, buildMatcher({ items: [] }))).toEqual({
+			groups: [],
+			total: 0,
+		});
+		const disabled = buildMatcher({
+			items: [customItem({ keywords: ['TODO:'], enabled: false })],
+		});
+		expect(collectMarkersFromText(text, disabled)).toEqual({
+			groups: [],
+			total: 0,
+		});
+	});
+
 	it('strips inline markdown for summaries', () => {
 		expect(stripInlineMarkdown('**bold** [link](url) `code`')).toBe('bold link code');
 		expect(summarizeMarkerRest('  fix [[Note|the   bug]] #tag  ')).toBe(

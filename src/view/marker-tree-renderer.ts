@@ -1,5 +1,4 @@
 import { setIcon } from 'obsidian';
-import { buildInlineStyle, tagClasses } from '../core/style';
 import { planKeyedUpdate } from '../core/tree-diff';
 import type {
 	MarkerTreeViewModel,
@@ -398,7 +397,7 @@ export class MarkerTreeRenderer {
 		const row = this.el('div', 'marker-tree-row marker-tree-type-row');
 		row.dataset.typeKey = key;
 		if (entry) {
-			row.setAttribute('style', buildInlineStyle(entry.item));
+			row.setAttribute('style', entry.visual.inlineStyle);
 		}
 		const rawKeyword =
 			String((entry && entry.item.name) || key).trim() || key;
@@ -506,8 +505,11 @@ export class MarkerTreeRenderer {
 		row.dataset.focusKey = `item:${model.key}`;
 		row.title = item.fullLine || `${item.matched} ${item.rest}`.trim();
 
-		const keyword = this.el('span', `${tagClasses(item.entry.item)} marker-tree-keyword`);
-		keyword.setAttribute('style', buildInlineStyle(item.entry.item));
+		const keyword = this.el(
+			'span',
+			`${item.entry.visual.className} marker-tree-keyword`
+		);
+		keyword.setAttribute('style', item.entry.visual.inlineStyle);
 		// Show the configured keyword that matched so each badge reflects the
 		// keyword variant while the marker's style stays shared.
 		keyword.textContent = item.entry.core || item.matched;

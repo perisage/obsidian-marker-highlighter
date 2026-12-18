@@ -21,6 +21,7 @@ import type {
 	MarkerMatchMode,
 	MarkerRegion,
 	MarkerScope,
+	MarkerVisual,
 } from './types';
 
 export function normalizeStyle(style: unknown): HighlightStyle {
@@ -159,4 +160,14 @@ export function buildInlineStyle(
 
 export function tagClasses(item: Pick<MarkerItem, 'style'>): string {
 	return `cc-tag cc-style-${normalizeStyle(item.style)}`;
+}
+
+/** Compute normalized scope/indicator plus class/style strings once per marker. */
+export function buildMarkerVisual(item: MarkerItem): MarkerVisual {
+	return {
+		scope: normalizeScope(item.scope),
+		indicator: normalizeIndicator(item.indicator),
+		className: tagClasses(item),
+		inlineStyle: buildInlineStyle(item),
+	};
 }
