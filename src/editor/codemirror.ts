@@ -6,7 +6,11 @@ import {
 	type EditorView,
 	type ViewUpdate,
 } from '@codemirror/view';
-import { resolveMatch } from '../core/keyword';
+import {
+	matcherHasPattern,
+	matcherMatchesText,
+	scanMatcherMatches,
+} from '../core/keyword';
 import {
 	analyzeMarkdownLines,
 	isMatchHighlightable,
@@ -122,10 +126,7 @@ function buildDecorations(
 	compiled: CompiledMatcher,
 	regions: DocumentRegions
 ): DecorationSet {
-	const source = compiled.regexp;
-	if (!source) return Decoration.none;
-	const flags = source.flags.includes('g') ? source.flags : `${source.flags}g`;
-	const regexp = new RegExp(source.source, flags);
+	if (!matcherHasPattern(compiled)) return Decoration.none;
 	const doc = view.state.doc;
 	const decorations: Range<Decoration>[] = [];
 	const paragraphBgLines = new Map<number, MarkerItem>();
@@ -135,17 +136,9 @@ function buildDecorations(
 
 	for (const lineNumber of visibleLineNumbers(view)) {
 		const line = doc.line(lineNumber);
-		if (!line.text) continue;
+		if (!line.text || !matcherMatchesText(compiled, line.text)) continue;
 		const lineInfo = lineRegionInfoAt(regions, lineNumber - 1);
-		regexp.lastIndex = 0;
-		let match: RegExpExecArray | null;
-		while ((match = regexp.exec(line.text)) !== null) {
-			if (match[0] === '') {
-				regexp.lastIndex++;
-				continue;
-			}
-			const resolved = resolveMatch(compiled, match);
-			if (!resolved) continue;
+		for (const resolved of scanMatcherMatches(compiled, line.text)) {
 			const item = resolved.entry.item;
 			// Frontmatter and comments are always skipped; code blocks and
 			// inline code are skipped unless this marker opts into the region.

@@ -38,6 +38,8 @@ export interface MarkerItem {
 	radius: number;
 	scope: MarkerScope;
 	matchMode: MarkerMatchMode;
+	/** When true, keywords only match the exact letter case configured. */
+	caseSensitive: boolean;
 	indicator: MarkerIndicator;
 	/** Non-body regions this marker also matches; empty skips them all. */
 	matchRegions: MarkerRegion[];
@@ -52,12 +54,23 @@ export interface MatcherEntry {
 	/** Normalized keyword that this regex capture group represents. */
 	core: string;
 	item: MarkerItem;
+	/** 1-based match priority: longer keywords come first, then config order. */
+	priority: number;
 }
 
 export interface CompiledMatcher {
+	/** Case-insensitive keywords (flags `gim`/`im`). */
 	regexp: RegExp | null;
 	test: RegExp | null;
+	/** Case-sensitive keywords (flags `gm`/`m`). */
+	caseRegexp: RegExp | null;
+	caseTest: RegExp | null;
+	/** All enabled unique keyword entries, in priority order. */
 	entries: MatcherEntry[];
+	/** Entries compiled into `regexp`, matching its capture groups. */
+	regexpEntries: MatcherEntry[];
+	/** Entries compiled into `caseRegexp`, matching its capture groups. */
+	caseEntries: MatcherEntry[];
 }
 
 export interface MarkerHighlighterSettings {

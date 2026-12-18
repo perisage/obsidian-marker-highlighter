@@ -133,7 +133,7 @@ export const zh: Record<MessageKey, string> = {
 	'settings.keywordEmptyEntryError': '请输入关键字或移除空白项。',
 	'settings.keywordDuplicatedError': '关键字“{keyword}”在此标记中重复。',
 	'settings.keywordWarning':
-		'关键字“{keyword}”不以“:”或其他符号结尾，因此也会匹配包含“{keyword}”的普通正文（不区分大小写）。请在末尾添加“:”或其他符号；若确实需要匹配裸词，可点击“忽略”。',
+		'关键字“{keyword}”不以“:”或其他符号结尾，因此也会匹配包含“{keyword}”的普通正文（默认不区分大小写）。请在末尾添加“:”或其他符号；若确实需要匹配裸词，可点击“忽略”。',
 	'settings.addColon': '添加冒号',
 	'settings.addColonTitle': '在此关键字末尾添加“:”',
 	'settings.ignore': '忽略',
@@ -165,6 +165,10 @@ export const zh: Record<MessageKey, string> = {
 	'settings.matchWord': '整词',
 	'settings.matchContains': '包含子串',
 	'settings.matchLineStart': '仅行首',
+	'settings.caseSensitive': '区分大小写',
+	'settings.caseSensitiveAria': '关键字区分大小写匹配',
+	'settings.caseSensitiveTitle':
+		'仅匹配与配置大小写完全一致的关键字（默认关闭）',
 	'settings.leftIndicator': '左侧指示',
 	'settings.leftIndicatorAria': '左侧指示样式',
 	'settings.leftIndicatorTitle':
@@ -178,6 +182,24 @@ export const zh: Record<MessageKey, string> = {
 	'settings.regionInlineCode': '行内代码',
 	'settings.regionInlineCodeTitle': '匹配行内代码中的关键字',
 	'settings.regionOptionAria': '同时匹配{label}',
+
+	'settings.testerTitle': '匹配测试',
+	'settings.testerDesc':
+		'输入示例文本，实时查看哪些标记与关键字会命中、关键字的优先级，以及重复或被覆盖的关键字。与编辑器高亮共用同一匹配实现。',
+	'settings.testerPlaceholder': '输入示例文本，例如 TODO: 修复这个问题',
+	'settings.testerInputAria': '用于匹配测试的示例文本',
+	'settings.testerEmpty': '在上方输入文本以查看命中结果。',
+	'settings.testerSummary': '命中：{count} 处',
+	'settings.testerNoMatches': '没有命中。',
+	'settings.testerPosition': '第 {line} 行第 {column} 列',
+	'settings.testerPriority': '优先级 {priority}',
+	'settings.testerCaseBadge': '区分大小写',
+	'settings.testerConflictsTitle': '重复关键字',
+	'settings.testerConflictDuplicate':
+		'“{marker}”中的关键字“{keyword}”已被忽略：已由“{owner}”使用。',
+	'settings.testerShadowedTitle': '被覆盖的匹配',
+	'settings.testerShadowed':
+		'第 {line} 行第 {column} 列：“{marker}”的关键字“{keyword}”（优先级 {priority}）被“{winnerMarker}”的“{winnerKeyword}”覆盖。',
 
 	'color.presetColors': '预设颜色',
 	'color.customColor': '自定义颜色…',
@@ -233,4 +255,6 @@ export const zh: Record<MessageKey, string> = {
 	'search.unlockAlias': '编辑预设 锁定 解锁',
 	'search.exportAlias': '导出 配置 备份 分享',
 	'search.importAlias': '导入 粘贴 配置 恢复',
+	'search.testerAlias': '匹配测试 测试 预览 优先级',
+	'search.caseAlias': '大小写 区分大小写 精确',
 };

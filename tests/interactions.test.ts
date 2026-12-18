@@ -34,6 +34,7 @@ function item(name: string, preset = false): MarkerItem {
 		radius: 4,
 		scope: 'keyword',
 		matchMode: 'word',
+		caseSensitive: false,
 		indicator: 'none',
 		matchRegions: [],
 		enabled: true,

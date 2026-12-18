@@ -11,6 +11,7 @@ import {
 } from './constants';
 import {
 	deriveMarkerName,
+	keywordsHaveLetterCase,
 	normalizeKeywordList,
 } from './markers';
 import type {
@@ -120,6 +121,10 @@ export function normalizeItem(raw: unknown): MarkerItem {
 		radius: clampRadius(item.radius, defaultRadiusFor(style)),
 		scope: normalizeScope(item.scope),
 		matchMode: normalizeMatchMode(item.matchMode),
+		// Case sensitivity is meaningless without cased letters in the
+		// keywords (e.g. Chinese-only keywords), so normalize it away.
+		caseSensitive:
+			item.caseSensitive === true && keywordsHaveLetterCase(keywords),
 		indicator: normalizeIndicator(item.indicator),
 		matchRegions: normalizeMatchRegions(item.matchRegions),
 		enabled: item.enabled !== false,

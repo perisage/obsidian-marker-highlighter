@@ -30,6 +30,7 @@ import {
 	type ImportConfigModalOutcome,
 } from '../modals';
 import type { SectionKey, SettingsController } from './editor';
+import { refreshMatchTester } from './match-tester';
 import { renderLegacySettings } from './sections';
 
 export interface ControllerOptions {
@@ -51,6 +52,7 @@ export class MarkerSettingsController implements SettingsController {
 	};
 	pendingDraft: MarkerItem | null = null;
 	presetsUnlocked = false;
+	matchTesterText = '';
 
 	private readonly getContainerEl: () => HTMLElement;
 	private readonly requestUpdate: (() => void) | null;
@@ -87,6 +89,7 @@ export class MarkerSettingsController implements SettingsController {
 
 	scheduleRefresh(): void {
 		this.plugin.scheduleRefresh();
+		refreshMatchTester(this);
 	}
 
 	showUndoNotice(message: string, undo: () => void): void {
@@ -196,6 +199,7 @@ export class MarkerSettingsController implements SettingsController {
 			radius: defaultRadiusFor('rounded'),
 			scope: 'keyword',
 			matchMode: 'word',
+			caseSensitive: false,
 			indicator: 'none',
 			matchRegions: [],
 			enabled: true,

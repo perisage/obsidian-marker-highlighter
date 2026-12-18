@@ -221,6 +221,153 @@
     gap: 6px;
 }
 
+/* Match tester panel */
+.cc-settings .cc-match-tester {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background-color: var(--background-secondary);
+}
+
+.cc-settings .cc-tester-title {
+    font-size: var(--font-ui-small);
+    font-weight: 600;
+    color: var(--text-normal);
+}
+
+.cc-settings .cc-tester-desc {
+    margin-top: 2px;
+    font-size: var(--font-ui-smaller);
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+.cc-settings .cc-tester-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 64px;
+    max-height: 160px;
+    padding: 7px 9px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background-color: var(--background-modifier-form-field);
+    color: var(--text-normal);
+    font-family: var(--font-text);
+    font-size: var(--font-ui-small);
+    line-height: 1.45;
+    resize: vertical;
+}
+
+.cc-settings .cc-tester-input:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 1px;
+}
+
+.cc-settings .cc-tester-output {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.cc-settings .cc-tester-summary {
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+}
+
+.cc-settings .cc-tester-empty {
+    font-size: var(--font-ui-smaller);
+    color: var(--text-faint);
+}
+
+.cc-settings .cc-tester-hits,
+.cc-settings .cc-tester-shadows,
+.cc-settings .cc-tester-conflicts {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.cc-settings .cc-tester-group-title {
+    font-size: var(--font-ui-smaller);
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.cc-settings .cc-tester-hit {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 5px 8px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background-color: var(--background-primary);
+}
+
+.cc-settings .cc-tester-swatch {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+    border-radius: 4px;
+    border: var(--cc-border-width, 1px) solid
+        var(--cc-border-color, var(--background-modifier-border));
+    background-color: var(--cc-bg, var(--background-primary));
+}
+
+.cc-settings .cc-tester-hit-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.cc-settings .cc-tester-hit-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+}
+
+.cc-settings .cc-tester-matched {
+    font-family: var(--font-monospace);
+    font-size: var(--font-ui-small);
+    color: var(--text-normal);
+    overflow-wrap: anywhere;
+}
+
+.cc-settings .cc-tester-marker {
+    font-size: var(--font-ui-smaller);
+    font-weight: 600;
+    color: var(--text-normal);
+}
+
+.cc-settings .cc-tester-case {
+    padding: 0 5px;
+    border-radius: 999px;
+    background-color: var(--background-modifier-hover);
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.cc-settings .cc-tester-hit-meta {
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+
+.cc-settings .cc-tester-conflict,
+.cc-settings .cc-tester-shadow {
+    font-size: var(--font-ui-smaller);
+    line-height: 1.4;
+    color: var(--text-warning, var(--text-normal));
+    overflow-wrap: anywhere;
+}
+
 /* Settings panel cards */
 .cc-settings .cc-setting-card {
     display: flex;
@@ -818,7 +965,8 @@ body.cc-marker-dragging .cc-settings .cc-section-body .cc-setting-card * {
     min-width: 0;
 }
 
-.cc-setting-card .cc-field > .cc-field-label {
+.cc-setting-card .cc-field > .cc-field-label,
+.cc-setting-card .cc-field-label-row > .cc-field-label {
     display: block;
     min-width: 0;
     overflow: hidden;
@@ -826,9 +974,35 @@ body.cc-marker-dragging .cc-settings .cc-section-body .cc-setting-card * {
     white-space: nowrap;
 }
 
-/* Region opt-in checkboxes span the full width below the select fields. */
+/* Match rule label row with an inline Case sensitive toggle on its right, so
+   the option does not add a line and misalign the row. */
+.cc-setting-card .cc-field-label-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 8px;
+    width: 100%;
+    min-width: 0;
+}
+
+.cc-setting-card .cc-field-label-row > .cc-field-label {
+    flex: 0 1 auto;
+}
+
+/* Region opt-in checkboxes share one compact line with their label below the
+   select fields. */
 .cc-setting-card .cc-controls-grid > .cc-field.cc-regions-field {
     grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+}
+
+.cc-setting-card .cc-field.cc-regions-field > .cc-field-label {
+    flex: 0 0 auto;
+    white-space: nowrap;
 }
 
 .cc-setting-card .cc-region-options {
@@ -836,7 +1010,7 @@ body.cc-marker-dragging .cc-settings .cc-section-body .cc-setting-card * {
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 14px;
-    min-height: 26px;
+    min-height: 0;
 }
 
 .cc-setting-card .cc-region-option {
@@ -862,6 +1036,38 @@ body.cc-marker-dragging .cc-settings .cc-section-body .cc-setting-card * {
 }
 
 .cc-setting-card .cc-region-option input[type='checkbox']:disabled {
+    cursor: not-allowed;
+}
+
+.cc-setting-card .cc-case-option {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 5px;
+    color: var(--text-normal);
+    font-size: var(--font-ui-smaller);
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.cc-setting-card .cc-case-option.is-hidden {
+    display: none;
+}
+
+.cc-setting-card .cc-case-option input[type='checkbox'] {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.cc-setting-card .cc-case-option input[type='checkbox']:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 1px;
+}
+
+.cc-setting-card .cc-case-option input[type='checkbox']:disabled {
     cursor: not-allowed;
 }
 

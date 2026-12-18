@@ -1,4 +1,8 @@
-import { resolveMatch } from '../core/keyword';
+import {
+	matcherHasPattern,
+	matcherMatchesText,
+	scanMatcherMatches,
+} from '../core/keyword';
 import {
 	classifyReadingRegion,
 	markerAllowsRegion,
@@ -99,33 +103,24 @@ function wrapTextNode(
 	visuals: Map<HTMLElement, BlockVisual>
 ): void {
 	const text = node.nodeValue;
-	if (!text || !compiled.test || !compiled.test.test(text)) return;
-	const regexp = compiled.regexp;
-	if (!regexp || !node.parentNode) return;
+	if (!text || !matcherMatchesText(compiled, text)) return;
+	if (!node.parentNode) return;
 	const parentEl = node.parentElement;
 	const region = classifyReadingRegion(parentEl);
 
-	// Use a fresh global regex per text node so lastIndex never leaks.
-	const flags = regexp.flags.includes('g') ? regexp.flags : `${regexp.flags}g`;
-	const re = new RegExp(regexp.source, flags);
 	const frag = createFragment();
 	let last = 0;
 	let block: HTMLElement | null = null;
-	let m: RegExpExecArray | null;
 
-	while ((m = re.exec(text)) !== null) {
-		if (m[0] === '') {
-			re.lastIndex++;
-			continue;
-		}
-		const resolved = resolveMatch(compiled, m);
-		if (!resolved) continue;
+	for (const resolved of scanMatcherMatches(compiled, text)) {
 		const item = resolved.entry.item;
 		if (!markerAllowsRegion(item, region)) continue;
 
 		if (item.matchMode === 'line-start') {
 			if (!block) block = findBlockElement(node, root);
-			if (textBeforePoint(block, node, m.index).trim() !== '') continue;
+			if (textBeforePoint(block, node, resolved.rawIndex).trim() !== '') {
+				continue;
+			}
 		}
 
 		const scope = normalizeScope(item.scope);
@@ -139,7 +134,9 @@ function wrapTextNode(
 		}
 
 		if (resolved.index > last) {
-			frag.appendChild(node.ownerDocument.createTextNode(text.slice(last, resolved.index)));
+			frag.appendChild(
+				node.ownerDocument.createTextNode(text.slice(last, resolved.index))
+			);
 		}
 		const span = createSpan();
 		span.className = tagClasses(item);
@@ -174,12 +171,12 @@ export function decorateReadingView(
 	root: HTMLElement,
 	compiled: CompiledMatcher
 ): void {
-	if (!compiled || !compiled.regexp || !compiled.test) return;
+	if (!compiled || !matcherHasPattern(compiled)) return;
 	const doc = root.ownerDocument;
 	const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
 		acceptNode(node: Node): number {
 			const text = (node as Text).nodeValue;
-			if (!text || !compiled.test || !compiled.test.test(text)) {
+			if (!text || !matcherMatchesText(compiled, text)) {
 				return NodeFilter.FILTER_REJECT;
 			}
 			const parent = (node as Text).parentElement;

@@ -182,6 +182,7 @@ function configSignature(item: MarkerItem): string {
 		normalized.radius,
 		normalized.scope,
 		normalized.matchMode,
+		normalized.caseSensitive,
 		normalized.indicator,
 		normalized.matchRegions,
 		normalized.enabled,

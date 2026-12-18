@@ -120,9 +120,58 @@ export function keywordNeedsSymbolWarning(keyword: string | null | undefined): b
 }
 
 /*
- * Build a single combined regex from all enabled keywords. Every keyword of a
- * marker becomes its own capturing group, so a match tells us both which
- * marker and which keyword matched.
+ * Pattern for one keyword inside a combined alternation. Every keyword
+ * becomes its own capturing group so a match tells us which marker and
+ * keyword matched.
+ *
+ * Keywords are matched literally as configured: a preset "TODO:" matches the
+ * exact text "TODO:" (no extra colon is appended or stripped), and a custom
+ * keyword "TODO" matches the standalone word "TODO". ASCII word-boundary
+ * guards are applied on each side only when that edge of the keyword is an
+ * ASCII word character, so "MYTODO:", "TODO_LIST" and "mytodo:" do not
+ * trigger while "TODO:" and custom "TODO" behave exactly as typed.
+ *
+ * Enhanced match modes build on top of that default:
+ * - contains: literal substring matching with no boundary guards.
+ * - line-start: keyword must start the line, after optional leading spaces
+ *   or tabs (right-hand boundary guard still applies).
+ */
+const WORD_CHAR_RE = /[A-Za-z0-9_]/;
+
+export function buildEntryPattern(
+	core: string,
+	item: Pick<MarkerItem, 'matchMode'>
+): string {
+	const escaped = escapeRegExp(core);
+	const right = WORD_CHAR_RE.test(core[core.length - 1] ?? '') ? '\\b' : '';
+	if (item.matchMode === 'contains') return `(${escaped})`;
+	if (item.matchMode === 'line-start') {
+		return `(?:^[ \\t]*)(${escaped})${right}`;
+	}
+	const left = WORD_CHAR_RE.test(core[0] ?? '') ? '\\b' : '';
+	return `${left}(${escaped})${right}`;
+}
+
+function compileEntryPatterns(
+	entries: readonly MatcherEntry[],
+	caseSensitive: boolean
+): { regexp: RegExp | null; test: RegExp | null } {
+	if (entries.length === 0) return { regexp: null, test: null };
+	const alternatives = entries
+		.map(({ core, item }) => buildEntryPattern(core, item))
+		.join('|');
+	const insensitiveFlags = caseSensitive ? '' : 'i';
+	return {
+		regexp: new RegExp(alternatives, `gm${insensitiveFlags}`),
+		test: new RegExp(alternatives, `m${insensitiveFlags}`),
+	};
+}
+
+/*
+ * Build the matcher from all enabled keywords. Case-insensitive keywords
+ * (the default) and case-sensitive keywords share one priority order
+ * (longer keywords first so "TODO:" wins over "TODO") but compile into their
+ * own regex because JavaScript regex flags apply to the whole pattern.
  */
 export function buildMatcher(settings?: { items?: unknown } | null): CompiledMatcher {
 	const seen = new Set<string>();
@@ -136,47 +185,43 @@ export function buildMatcher(settings?: { items?: unknown } | null): CompiledMat
 			const key = core.toLowerCase();
 			if (!core || seen.has(key)) continue;
 			seen.add(key);
-			entries.push({ core, item });
+			entries.push({ core, item, priority: 0 });
 		}
 	}
 
 	// Longer keywords first so "TODO:" wins over "TODO" if both are configured.
 	entries.sort((a, b) => b.core.length - a.core.length);
+	entries.forEach((entry, index) => {
+		entry.priority = index + 1;
+	});
 
-	if (entries.length === 0) {
-		return { regexp: null, test: null, entries };
-	}
-
-	// Keywords are matched case-insensitively and literally as configured:
-	// a preset "TODO:" matches the exact text "TODO:" (no extra colon is
-	// appended or stripped), and a custom keyword "TODO" matches the standalone
-	// word "TODO". ASCII word-boundary guards are applied on each side only
-	// when that edge of the keyword is an ASCII word character, so "MYTODO:",
-	// "TODO_LIST" and "mytodo:" do not trigger while "TODO:" and custom
-	// "TODO" behave exactly as typed.
-	//
-	// Enhanced match modes build on top of that default:
-	// - contains: literal substring matching with no boundary guards.
-	// - line-start: keyword must start the line, after optional leading spaces
-	//   or tabs (right-hand boundary guard still applies).
-	const WORD_CHAR_RE = /[A-Za-z0-9_]/;
-	const alternatives = entries
-		.map(({ core, item }) => {
-			const escaped = escapeRegExp(core);
-			const right = WORD_CHAR_RE.test(core[core.length - 1] ?? '') ? '\\b' : '';
-			if (item.matchMode === 'contains') return `(${escaped})`;
-			if (item.matchMode === 'line-start') {
-				return `(?:^[ \\t]*)(${escaped})${right}`;
-			}
-			const left = WORD_CHAR_RE.test(core[0] ?? '') ? '\\b' : '';
-			return `${left}(${escaped})${right}`;
-		})
-		.join('|');
+	const regexpEntries = entries.filter((entry) => entry.item.caseSensitive !== true);
+	const caseEntries = entries.filter((entry) => entry.item.caseSensitive === true);
+	const insensitive = compileEntryPatterns(regexpEntries, false);
+	const sensitive = compileEntryPatterns(caseEntries, true);
 	return {
-		regexp: new RegExp(alternatives, 'gim'),
-		test: new RegExp(alternatives, 'im'),
+		regexp: insensitive.regexp,
+		test: insensitive.test,
+		caseRegexp: sensitive.regexp,
+		caseTest: sensitive.test,
 		entries,
+		regexpEntries,
+		caseEntries,
 	};
+}
+
+export function matcherHasPattern(compiled: CompiledMatcher | null | undefined): boolean {
+	return Boolean(compiled && (compiled.regexp || compiled.caseRegexp));
+}
+
+/** True when either the case-insensitive or case-sensitive stream matches. */
+export function matcherMatchesText(
+	compiled: CompiledMatcher | null | undefined,
+	text: string
+): boolean {
+	if (!compiled || !text) return false;
+	if (compiled.test && compiled.test.test(text)) return true;
+	return Boolean(compiled.caseTest && compiled.caseTest.test(text));
 }
 
 export interface ResolvedMatch {
@@ -189,14 +234,19 @@ export interface ResolvedMatch {
 	matched: string;
 }
 
-export function resolveMatch(
-	compiled: CompiledMatcher,
+/** A resolved match plus the start of its full pattern (incl. indentation). */
+export interface ScannedMatch extends ResolvedMatch {
+	rawIndex: number;
+}
+
+function resolveMatchWithEntries(
+	entries: readonly MatcherEntry[] | null | undefined,
 	match: RegExpExecArray
 ): ResolvedMatch | null {
 	for (let i = 1; i < match.length; i++) {
 		const matched = match[i];
 		if (matched !== undefined) {
-			const entry = compiled.entries[i - 1];
+			const entry = entries?.[i - 1];
 			if (!entry) return null;
 			const end = match.index + match[0].length;
 			return {
@@ -210,9 +260,75 @@ export function resolveMatch(
 	return null;
 }
 
+export function resolveMatch(
+	compiled: CompiledMatcher,
+	match: RegExpExecArray,
+	caseSensitive = false
+): ResolvedMatch | null {
+	const entries = caseSensitive
+		? compiled.caseEntries
+		: compiled.regexpEntries ?? compiled.entries;
+	return resolveMatchWithEntries(entries, match);
+}
+
 export function resolveEntry(
 	compiled: CompiledMatcher,
-	match: RegExpExecArray
+	match: RegExpExecArray,
+	caseSensitive = false
 ): MatcherEntry | null {
-	return resolveMatch(compiled, match)?.entry ?? null;
+	return resolveMatch(compiled, match, caseSensitive)?.entry ?? null;
+}
+
+/**
+ * Scan a piece of text with both matcher streams and return non-overlapping
+ * matches in document order. Overlapping candidates are resolved by keyword
+ * priority (and then by longest match), matching how a single combined
+ * alternation would choose. The editor highlighter, Reading view, Marker Tree
+ * and the settings match tester all use this so their results cannot drift.
+ */
+export function scanMatcherMatches(
+	compiled: CompiledMatcher | null | undefined,
+	text: string
+): ScannedMatch[] {
+	if (!compiled || !text) return [];
+	const candidates: ScannedMatch[] = [];
+
+	const scanStream = (
+		regexp: RegExp | null,
+		entries: readonly MatcherEntry[]
+	): void => {
+		if (!regexp) return;
+		const flags = regexp.flags.includes('g')
+			? regexp.flags
+			: `${regexp.flags}g`;
+		const re = new RegExp(regexp.source, flags);
+		let match: RegExpExecArray | null;
+		while ((match = re.exec(text)) !== null) {
+			if (match[0] === '') {
+				re.lastIndex++;
+				continue;
+			}
+			const resolved = resolveMatchWithEntries(entries, match);
+			if (!resolved) continue;
+			candidates.push({ ...resolved, rawIndex: match.index });
+		}
+	};
+	scanStream(compiled.regexp, compiled.regexpEntries ?? compiled.entries);
+	scanStream(compiled.caseRegexp, compiled.caseEntries);
+
+	if (candidates.length <= 1) return candidates;
+	candidates.sort(
+		(a, b) =>
+			a.index - b.index ||
+			a.entry.priority - b.entry.priority ||
+			b.end - a.end
+	);
+	const result: ScannedMatch[] = [];
+	let lastEnd = -1;
+	for (const candidate of candidates) {
+		if (candidate.index < lastEnd) continue;
+		result.push(candidate);
+		lastEnd = candidate.end;
+	}
+	return result;
 }

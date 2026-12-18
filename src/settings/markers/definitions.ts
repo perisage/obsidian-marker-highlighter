@@ -14,6 +14,7 @@ import {
 } from '../search';
 import type { MarkerSettingsController } from './controller';
 import { renderMarkerCard } from './editor';
+import { renderMatchTester } from './match-tester';
 import {
 	renderHeaderDefinition,
 	renderSectionHeaderDefinition,
@@ -95,6 +96,25 @@ export function buildSettingDefinitions(
 		],
 		render: (setting) => {
 			renderHeaderDefinition(controller, setting.settingEl);
+		},
+	});
+
+	definitions.push({
+		id: 'match-tester',
+		name: t('settings.testerTitle'),
+		desc: t('settings.testerDesc'),
+		aliases: [
+			...both('settings.testerTitle'),
+			...both('settings.caseSensitive'),
+			...both('search.testerAlias'),
+			...both('search.caseAlias'),
+		],
+		render: (setting) => {
+			const host = setting.settingEl;
+			host.empty();
+			host.removeClass('setting-item');
+			host.addClass('cc-settings', 'cc-tester-definition');
+			renderMatchTester(controller, host);
 		},
 	});
 

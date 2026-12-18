@@ -195,6 +195,7 @@ function presetConfigSignature(raw: MarkerItem): string {
 		item.radius,
 		item.scope,
 		item.matchMode,
+		item.caseSensitive,
 		item.indicator,
 		item.matchRegions,
 		item.enabled,

@@ -47,8 +47,12 @@ describe('i18n', () => {
 		expect(translate('en', 'settings.copyJson')).toBe('Copy JSON');
 		expect(translate('en', 'settings.downloadJson')).toBe('Download File');
 		expect(translate('en', 'settings.importFile')).toBe('Import File');
+		expect(translate('en', 'settings.testerTitle')).toBe('Match tester');
+		expect(translate('en', 'settings.caseSensitive')).toBe('Case sensitive');
 		expect(translate('zh', 'settings.addMarker')).toBe('添加标记');
 		expect(translate('zh', 'settings.exportConfig')).toBe('导出配置');
+		expect(translate('zh', 'settings.testerTitle')).toBe('匹配测试');
+		expect(translate('zh', 'settings.caseSensitive')).toBe('区分大小写');
 		expect(translate('zh', 'settings.importFile')).toBe('从文件导入');
 		expect(
 			translate('en', 'settings.deletedMarker', { name: 'Task' })

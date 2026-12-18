@@ -1,4 +1,8 @@
-import { resolveMatch } from './keyword';
+import {
+	matcherHasPattern,
+	matcherMatchesText,
+	scanMatcherMatches,
+} from './keyword';
 import {
 	analyzeMarkdownLines,
 	isMatchHighlightable,
@@ -6,7 +10,6 @@ import {
 } from './regions';
 import type {
 	CompiledMatcher,
-	MatcherEntry,
 	MarkerTreeHeadingGroup,
 	MarkerTreeScan,
 } from './types';
@@ -52,13 +55,6 @@ export function parseHeadingLine(line: string): ParsedHeading | null {
 	};
 }
 
-interface ScanMatch {
-	index: number;
-	end: number;
-	matched: string;
-	entry: MatcherEntry;
-}
-
 // Collects markers from a note, grouped by the nearest preceding Markdown
 // heading. Uses the shared Markdown region rules: frontmatter and comments are
 // always skipped; fenced code blocks and inline code are skipped unless the
@@ -75,16 +71,6 @@ export function collectMarkersFromText(
 	const groupByKey = new Map<string, MarkerTreeHeadingGroup>();
 	const headingOccurrences = new Map<string, number>();
 	let total = 0;
-
-	const matchRe =
-		compiled && compiled.regexp
-			? new RegExp(
-					compiled.regexp.source,
-					compiled.regexp.flags.includes('g')
-						? compiled.regexp.flags
-						: `${compiled.regexp.flags}g`
-				)
-			: null;
 
 	let currentHeading = {
 		key: '__no_heading__',
@@ -114,28 +100,12 @@ export function collectMarkersFromText(
 			}
 		}
 
-		if (!compiled || !compiled.regexp || !matchRe) continue;
-		if (compiled.test && !compiled.test.test(line)) continue;
+		if (!compiled || !matcherHasPattern(compiled)) continue;
+		if (!matcherMatchesText(compiled, line)) continue;
 
-		const re = matchRe;
-		re.lastIndex = 0;
-		const matches: ScanMatch[] = [];
-		let m: RegExpExecArray | null;
-		while ((m = re.exec(line)) !== null) {
-			const resolved = resolveMatch(compiled, m);
-			if (
-				resolved &&
-				isMatchHighlightable(resolved.entry.item, lineInfo, resolved.index)
-			) {
-				matches.push({
-					index: resolved.index,
-					end: resolved.end,
-					matched: resolved.matched,
-					entry: resolved.entry,
-				});
-			}
-			if (m[0] === '') re.lastIndex++;
-		}
+		const matches = scanMatcherMatches(compiled, line).filter((resolved) =>
+			isMatchHighlightable(resolved.entry.item, lineInfo, resolved.index)
+		);
 		if (matches.length === 0) continue;
 
 		let group = groupByKey.get(currentHeading.key);

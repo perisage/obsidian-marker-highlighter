@@ -7,6 +7,7 @@ import {
 	validateMarkerKeywords,
 	validateMarkerName,
 } from '../../core/keyword';
+import { keywordsHaveLetterCase } from '../../core/markers';
 import {
 	addKeywordsToDraft,
 	appendColonToKeyword,
@@ -51,6 +52,8 @@ export interface SettingsController {
 	cloneMarkerItem(item: MarkerItem): MarkerItem;
 	rerender(focusSelector?: string): void;
 	closeColorPopover(): void;
+	/** Sample text kept across settings rerenders for the match tester. */
+	matchTesterText: string;
 	scheduleRefresh(): void;
 	showUndoNotice(message: string, undo: () => void): void;
 	confirm(options: ConfirmModalOptions): void;
@@ -113,6 +116,7 @@ export function renderMarkerCard(
 
 	let syncValidation: (() => void) | null = null;
 	let syncKeywordWarning: (() => void) | null = null;
+	let syncCaseOption: (() => void) | null = null;
 	let flushAddInput: (() => boolean) | null = null;
 
 	/* ---- Row 1: drag handle + name + edit/save + enable switch + delete ---- */
@@ -226,6 +230,9 @@ export function renderMarkerCard(
 			return;
 		}
 		finalizeDraftForSave(working);
+		working.caseSensitive =
+			working.caseSensitive === true &&
+			keywordsHaveLetterCase(working.keywords);
 		if (draft) {
 			const committed = controller.cloneMarkerItem({
 				...working,
@@ -363,6 +370,7 @@ export function renderMarkerCard(
 		renderChips?.();
 		syncValidation?.();
 		syncKeywordWarning?.();
+		syncCaseOption?.();
 	};
 
 	renderChips = () => {
@@ -474,6 +482,7 @@ export function renderMarkerCard(
 			renderChips?.();
 			syncValidation?.();
 			syncKeywordWarning?.();
+			syncCaseOption?.();
 			return true;
 		};
 
@@ -578,6 +587,7 @@ export function renderMarkerCard(
 			if (!appendColonToKeyword(working, targetKeyword)) return;
 			renderChips?.();
 			syncKeywordWarning?.();
+			syncCaseOption?.();
 			syncValidation?.();
 		};
 		syncKeywordWarning = () => {
@@ -793,7 +803,11 @@ export function renderMarkerCard(
 
 	// Keyword match rule: whole word (default), substring, or line start.
 	const matchField = grid.createDiv({ cls: 'cc-field' });
-	matchField.createDiv({ cls: 'cc-field-label', text: t('settings.matchRule') });
+	const matchLabelRow = matchField.createDiv({ cls: 'cc-field-label-row' });
+	matchLabelRow.createDiv({
+		cls: 'cc-field-label',
+		text: t('settings.matchRule'),
+	});
 	const matchSelect = matchField.createEl('select', {
 		cls: 'cc-field-select',
 		attr: {
@@ -816,6 +830,40 @@ export function renderMarkerCard(
 		working.matchMode = normalizeMatchMode(matchSelect.value);
 		syncKeywordWarning?.();
 	});
+
+	// Per-marker case sensitivity (off by default to keep case-insensitive
+	// matching, matching earlier releases). It sits beside the Match rule
+	// label so row heights stay aligned, and is hidden when no keyword has
+	// letters with case (e.g. Chinese-only keywords).
+	const caseOption = matchLabelRow.createEl('label', {
+		cls: 'cc-case-option',
+		attr: { title: t('settings.caseSensitiveTitle') },
+	});
+	const caseInput = caseOption.createEl('input', {
+		attr: {
+			type: 'checkbox',
+			'aria-label': t('settings.caseSensitiveAria'),
+		},
+	});
+	caseInput.checked = working.caseSensitive === true;
+	caseInput.addEventListener('change', () => {
+		controller.closeColorPopover();
+		working.caseSensitive = caseInput.checked;
+	});
+	caseOption.createSpan({ text: t('settings.caseSensitive') });
+
+	syncCaseOption = () => {
+		const relevant = keywordsHaveLetterCase(working.keywords);
+		caseOption.toggleClass('is-hidden', !relevant);
+		caseOption.setAttribute('aria-hidden', String(!relevant));
+		if (!relevant) {
+			if (editing) working.caseSensitive = false;
+			caseInput.checked = false;
+		} else {
+			caseInput.checked = working.caseSensitive === true;
+		}
+	};
+	syncCaseOption();
 
 	// Optional left indicator: a one-line-tall bar at the matched line's
 	// start, or a thin continuous border along the highlighted area.
@@ -901,6 +949,7 @@ export function renderMarkerCard(
 		borderParts.swatch.disabled = blocked;
 		scopeSelect.disabled = blocked;
 		matchSelect.disabled = blocked;
+		caseInput.disabled = blocked;
 		indicatorSelect.disabled = blocked;
 		for (const input of regionInputs) input.disabled = blocked;
 		syncRadiusState();

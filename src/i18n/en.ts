@@ -151,7 +151,7 @@ export const en = {
 	'settings.keywordDuplicatedError':
 		'Keyword “{keyword}” is duplicated in this marker.',
 	'settings.keywordWarning':
-		'Keyword “{keyword}” does not end with “:” or another symbol, so it can also match ordinary prose containing “{keyword}” (case-insensitive). Add a trailing “:” or other symbol, or click Ignore if this is intentional.',
+		'Keyword “{keyword}” does not end with “:” or another symbol, so it can also match ordinary prose containing “{keyword}” (case-insensitive by default). Add a trailing “:” or other symbol, or click Ignore if this is intentional.',
 	'settings.addColon': 'Add Colon',
 	'settings.addColonTitle': 'Append “:” to this keyword',
 	'settings.ignore': 'Ignore',
@@ -185,6 +185,10 @@ export const en = {
 	'settings.matchWord': 'Whole word',
 	'settings.matchContains': 'Contains',
 	'settings.matchLineStart': 'Line start only',
+	'settings.caseSensitive': 'Case sensitive',
+	'settings.caseSensitiveAria': 'Case-sensitive keyword matching',
+	'settings.caseSensitiveTitle':
+		'Only match keywords with the exact letter case configured (off by default)',
 	'settings.leftIndicator': 'Left indicator',
 	'settings.leftIndicatorAria': 'Left indicator style',
 	'settings.leftIndicatorTitle':
@@ -199,6 +203,24 @@ export const en = {
 	'settings.regionInlineCodeTitle':
 		'Match keywords inside inline code spans',
 	'settings.regionOptionAria': 'Also match inside {label}',
+
+	'settings.testerTitle': 'Match tester',
+	'settings.testerDesc':
+		'Type sample text to preview which markers and keywords match, their keyword priority, and any duplicate or shadowed keywords. Uses the same matcher as the editor.',
+	'settings.testerPlaceholder': 'Type sample text, e.g. TODO: fix this',
+	'settings.testerInputAria': 'Sample text for the match tester',
+	'settings.testerEmpty': 'Type some text above to see matches.',
+	'settings.testerSummary': 'Matches: {count}',
+	'settings.testerNoMatches': 'No matches.',
+	'settings.testerPosition': 'Line {line}, column {column}',
+	'settings.testerPriority': 'Priority {priority}',
+	'settings.testerCaseBadge': 'Case-sensitive',
+	'settings.testerConflictsTitle': 'Duplicate keywords',
+	'settings.testerConflictDuplicate':
+		'Keyword “{keyword}” in “{marker}” is ignored — it is already used by “{owner}”.',
+	'settings.testerShadowedTitle': 'Shadowed matches',
+	'settings.testerShadowed':
+		'“{keyword}” in “{marker}” (priority {priority}) is hidden by “{winnerKeyword}” in “{winnerMarker}” at line {line}, column {column}.',
 
 	'color.presetColors': 'Preset colors',
 	'color.customColor': 'Custom Color…',
@@ -254,6 +276,8 @@ export const en = {
 	'search.unlockAlias': 'edit presets lock unlock',
 	'search.exportAlias': 'export configuration backup json',
 	'search.importAlias': 'import paste configuration restore json',
+	'search.testerAlias': 'match tester test preview keyword priority',
+	'search.caseAlias': 'case sensitive uppercase lowercase exact',
 } as const;
 
 export type MessageKey = keyof typeof en;

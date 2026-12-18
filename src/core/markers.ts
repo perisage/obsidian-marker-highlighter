@@ -26,6 +26,25 @@ export function normalizeKeywordList(raw: unknown): string[] {
 	return result;
 }
 
+// Letter-case is only meaningful when a keyword contains characters that
+// actually have upper/lower forms (Latin, Greek, Cyrillic, ...). Chinese,
+// Japanese, Korean, digits and symbols have no case.
+export function keywordHasLetterCase(
+	rawKeyword: string | null | undefined
+): boolean {
+	const keyword = normalizeKeyword(rawKeyword);
+	for (const char of keyword) {
+		if (char.toLowerCase() !== char.toUpperCase()) return true;
+	}
+	return false;
+}
+
+export function keywordsHaveLetterCase(
+	keywords: readonly string[] | null | undefined
+): boolean {
+	return (keywords ?? []).some((keyword) => keywordHasLetterCase(keyword));
+}
+
 // Default marker name derived from a keyword: trailing colons (ASCII or
 // full-width) are stripped, e.g. "FIXME:" -> "FIXME".
 export function deriveMarkerName(keywords: readonly string[]): string {
