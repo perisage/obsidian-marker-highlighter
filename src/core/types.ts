@@ -17,13 +17,13 @@ export type MarkerTreeMode = 'heading' | 'type';
 
 /**
  * Non-body Markdown regions a marker skips by default and can opt into.
- * Frontmatter (Obsidian Properties) and comments are managed/rendered by
- * Obsidian itself, are never highlighted, and are therefore not selectable.
+ * Frontmatter (Obsidian Properties), comments and math are managed/rendered
+ * by Obsidian itself, are never highlighted, and are therefore not selectable.
  */
 export type MarkerRegion = 'codeBlock' | 'inlineCode';
 
 /** Every region the shared region engine can classify. */
-export type TextRegion = 'text' | MarkerRegion | 'frontmatter' | 'comment';
+export type TextRegion = 'text' | MarkerRegion | 'frontmatter' | 'comment' | 'math';
 
 /** A single marker entry as persisted in data.json. */
 export interface MarkerItem {

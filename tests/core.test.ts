@@ -40,6 +40,7 @@ import {
 import {
 	analyzeMarkdownLines,
 	analyzeMarkdownRegions,
+	classifyReadingRegion,
 	isMatchHighlightable,
 	markerAllowsRegion,
 	matcherUsesRegion,
@@ -549,6 +550,172 @@ describe('unified Markdown regions', () => {
 		expect(matcherUsesRegion(codeMatcher, 'frontmatter')).toBe(false);
 		expect(matcherUsesRegion(codeMatcher, 'comment')).toBe(false);
 	});
+
+	it('classifies fenced code blocks inside blockquotes', () => {
+		const doc = analyzeMarkdownLines([
+			'> ```js',
+			'> TODO: hidden in quoted fence',
+			'> ```',
+			'TODO: visible after quoted fence',
+			'> > ~~~',
+			'> > TODO: hidden in nested fence',
+			'> > ~~~',
+			'> ```',
+			'> TODO: hidden in unclosed fence',
+			'TODO: visible after quote ends',
+		]);
+		expect(doc.lines.map((line) => line.base)).toEqual([
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'text',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'codeBlock',
+			'text',
+		]);
+	});
+
+	it('classifies inline and display math and never allows markers inside', () => {
+		const doc = analyzeMarkdownLines([
+			'price $5 and $10 TODO: visible',
+			'inline $a + TODO: hidden$ TODO: visible',
+			'$$ TODO: hidden $$ TODO: visible',
+			'$$',
+			'TODO: hidden display',
+			'$$',
+			'TODO: visible after math',
+		]);
+		expect(doc.lines.map((line) => line.base)).toEqual([
+			'text',
+			'text',
+			'text',
+			'text',
+			'text',
+			'text',
+			'text',
+		]);
+		const priceLine = doc.lines[0];
+		if (!priceLine) throw new Error('expected line info');
+		expect(regionAt(priceLine, 0)).toBe('text');
+		expect(regionAt(priceLine, 'price $5 and '.length)).toBe('text');
+		expect(priceLine.spans).toEqual([]);
+		const inlineLine = doc.lines[1];
+		if (!inlineLine) throw new Error('expected line info');
+		expect(regionAt(inlineLine, 'inline '.length)).toBe('math');
+		expect(
+			regionAt(inlineLine, inlineLine.spans[0]?.to ?? 0)
+		).toBe('text');
+		const singleLineDisplay = doc.lines[2];
+		if (!singleLineDisplay) throw new Error('expected line info');
+		expect(regionAt(singleLineDisplay, 0)).toBe('math');
+		expect(
+			regionAt(singleLineDisplay, singleLineDisplay.spans[0]?.to ?? 0)
+		).toBe('text');
+		for (const index of [3, 4, 5]) {
+			const info = doc.lines[index];
+			if (!info) throw new Error('expected line info');
+			expect(regionAt(info, 0)).toBe('math');
+		}
+		const afterMath = doc.lines[6];
+		if (!afterMath) throw new Error('expected line info');
+		expect(regionAt(afterMath, 0)).toBe('text');
+	});
+
+	it('classifies indented code blocks while respecting paragraphs and lists', () => {
+		const doc = analyzeMarkdownLines([
+			'paragraph TODO: visible',
+			'    TODO: still paragraph continuation',
+			'',
+			'    TODO: hidden indented code',
+			'',
+			'TODO: visible after indented code',
+			'',
+			'- TODO: list item',
+			'    - TODO: nested item',
+			'        TODO: list continuation',
+			'',
+			'- item',
+			'',
+			'      TODO: hidden code in list',
+			'TODO: after list',
+		]);
+		expect(doc.lines.map((line) => line.base)).toEqual([
+			'text',
+			'text',
+			'text',
+			'codeBlock',
+			'codeBlock',
+			'text',
+			'text',
+			'text',
+			'text',
+			'text',
+			'text',
+			'text',
+			'text',
+			'codeBlock',
+			'text',
+		]);
+	});
+
+	it('classifies Reading-view elements with the shared region vocabulary', () => {
+		type FakeElement = {
+			tagName: string;
+			classList: { contains: (name: string) => boolean };
+			parentElement: Element | null;
+		};
+		const makeEl = (
+			tagName: string,
+			classes: string[] = [],
+			parent: FakeElement | null = null
+		): Element =>
+			({
+				tagName,
+				classList: { contains: (name: string) => classes.includes(name) },
+				parentElement: parent as unknown as Element | null,
+			}) as unknown as Element;
+		expect(classifyReadingRegion(makeEl('SPAN', ['math']))).toBe('math');
+		expect(
+			classifyReadingRegion(makeEl('MJX-CONTAINER', [], makeEl('DIV')))
+		).toBe('math');
+		expect(classifyReadingRegion(makeEl('CODE', [], makeEl('PRE')))).toBe(
+			'codeBlock'
+		);
+		expect(classifyReadingRegion(makeEl('CODE', [], makeEl('P')))).toBe(
+			'inlineCode'
+		);
+		expect(
+			classifyReadingRegion(
+				makeEl('A', ['internal-link'], makeEl('P'))
+			)
+		).toBe('text');
+		expect(
+			classifyReadingRegion(
+				makeEl('SPAN', [], makeEl('DIV', ['metadata-container']))
+			)
+		).toBe('frontmatter');
+		const mathMatcher = buildMatcher({
+			items: [
+				customItem({
+					keywords: ['TODO:'],
+					matchRegions: ['codeBlock', 'inlineCode'],
+				}),
+			],
+		});
+		expect(matcherUsesRegion(mathMatcher, 'math')).toBe(false);
+		expect(
+			markerAllowsRegion(
+				customItem({
+					keywords: ['TODO:'],
+					matchRegions: ['codeBlock', 'inlineCode'],
+				}),
+				'math'
+			)
+		).toBe(false);
+	});
 });
 
 describe('marker schema normalization and migration', () => {
@@ -888,6 +1055,30 @@ describe('Marker Tree collection and grouping', () => {
 		]);
 		expect(tree.groups[1]?.items.map((item) => item.rest)).toEqual(['and', 'same line']);
 		expect(tree.groups[1]?.items[0]?.summary).toBe('and');
+	});
+
+	it('skips markers in quoted fences, indented code and math', () => {
+		const text = [
+			'TODO: visible',
+			'> ```',
+			'> TODO: hidden quoted fence',
+			'> ```',
+			'$$',
+			'TODO: hidden math',
+			'$$',
+			'',
+			'    TODO: hidden indented code',
+			'',
+			'TODO: visible again',
+		].join('\n');
+		const compiled = buildMatcher({
+			items: [customItem({ keywords: ['TODO:'] })],
+		});
+		const scan = collectMarkersFromText(text, compiled);
+		expect(scan.total).toBe(2);
+		expect(scan.groups.flatMap((group) => group.items).map((item) => item.line)).toEqual([
+			0, 10,
+		]);
 	});
 
 	it('skips inline code and comments when collecting markers by default', () => {

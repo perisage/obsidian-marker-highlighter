@@ -21,11 +21,11 @@ import type {
 	MarkerScope,
 } from '../core/types';
 
-// Elements that are never note content. Rendered code blocks/inline code are
-// handled by the shared region classifier (markers can opt in); rendered
-// frontmatter/Properties are always skipped.
-const SKIP_SELECTOR =
-	'script, style, textarea, input, button, a, .math, .MathJax, .cc-tag';
+// Elements that are never note content. Rendered code blocks/inline code,
+// math and frontmatter/Properties are handled by the shared region classifier
+// (markers can opt into code; math and Properties are always skipped). Link
+// text is note content and is decorated like the editor does.
+const SKIP_SELECTOR = 'script, style, textarea, input, button, .cc-tag';
 
 const BLOCK_TAGS = new Set([
 	'P',
