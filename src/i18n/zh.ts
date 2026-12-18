@@ -3,6 +3,7 @@ import type { MessageKey } from './en';
 export const zh: Record<MessageKey, string> = {
 	'common.cancel': '取消',
 	'common.undo': '撤销',
+	'common.listSeparator': '、',
 
 	'settings.headerDesc':
 		'在不修改笔记文本的前提下高亮关键字。每个标记都有自己的名称、关键字、背景色、边框、样式预设、高亮范围、匹配规则与左侧指示。',
@@ -29,7 +30,16 @@ export const zh: Record<MessageKey, string> = {
 	'settings.emptyPresets': '没有内置预设。点击上方的“恢复默认预设”可恢复。',
 	'settings.resetConfirmTitle': '恢复内置预设？',
 	'settings.resetConfirmMessage':
-		'这会将所有内置预设恢复为默认的名称、关键字、样式、背景色、边框与启用状态。你对内置预设所做的修改都会被丢弃，自定义标记会保留。',
+		'这会将内置预设恢复为默认的名称、关键字、样式、颜色、边框与启用状态；自定义标记会保留。确认前请查看下面的影响范围。',
+	'settings.resetPreviewNoChanges':
+		'当前内置预设已与默认配置一致，没有需要恢复的预设修改。',
+	'settings.resetPreviewOverwrite': '将被覆盖或移除的预设',
+	'settings.resetPreviewRestore': '将被恢复的预设',
+	'settings.resetPreviewRemovedKeywords': '因自定义标记占用而移除的关键字',
+	'settings.resetPreviewSkippedPresets': '被跳过的预设',
+	'settings.resetPreviewKeywordEntry': '{preset} · {keyword}',
+	'settings.resetPreviewKeptCustom': '保留的自定义标记（{count}）',
+	'settings.resetPreviewNone': '无',
 
 	'settings.dragReorderMarker': '拖动以调整标记顺序',
 	'settings.dragToReorder': '拖动以调整顺序',

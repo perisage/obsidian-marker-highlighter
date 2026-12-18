@@ -1,6 +1,7 @@
 export const en = {
 	'common.cancel': 'Cancel',
 	'common.undo': 'Undo',
+	'common.listSeparator': ', ',
 
 	'settings.headerDesc':
 		'Highlight keywords in notes without changing the text. Each marker has its own name and keywords, background color, border, style preset, highlight area, match rule and left indicator.',
@@ -30,7 +31,17 @@ export const en = {
 		'No built-in presets. Click Reset to Defaults above to restore them.',
 	'settings.resetConfirmTitle': 'Reset built-in presets?',
 	'settings.resetConfirmMessage':
-		'This restores all built-in presets to their default names, keywords, styles, background colors, borders and enabled state. Any changes you made to built-in presets will be discarded. Your custom markers are kept.',
+		'This restores the built-in presets to their default names, keywords, styles, colors, borders and enabled state. Custom markers are kept. Review the impact below before confirming.',
+	'settings.resetPreviewNoChanges':
+		'The built-in presets already match the defaults; there are no preset changes to apply.',
+	'settings.resetPreviewOverwrite': 'Overwritten or removed presets',
+	'settings.resetPreviewRestore': 'Restored presets',
+	'settings.resetPreviewRemovedKeywords':
+		'Keywords removed because custom markers own them',
+	'settings.resetPreviewSkippedPresets': 'Skipped presets',
+	'settings.resetPreviewKeywordEntry': '{preset} · {keyword}',
+	'settings.resetPreviewKeptCustom': 'Kept custom markers ({count})',
+	'settings.resetPreviewNone': 'None',
 
 	'settings.dragReorderMarker': 'Drag to reorder marker',
 	'settings.dragToReorder': 'Drag to reorder',

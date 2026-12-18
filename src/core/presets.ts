@@ -146,12 +146,69 @@ export function defaultItems(): MarkerItem[] {
 	);
 }
 
-// Restore every built-in preset to its default name, keywords, look and
-// enabled state while keeping all custom markers (in their existing order)
-// untouched. Keywords already owned by a custom marker are omitted from the
-// restored presets so resetting never creates duplicate keywords across
-// markers; a preset whose keywords are all owned by custom markers is skipped.
-export function resetBuiltinPresets(items: MarkerItem[]): MarkerItem[] {
+export interface PresetResetKeywordDrop {
+	preset: string;
+	keyword: string;
+}
+
+/** What `Reset to Defaults` will change, shown before the user confirms. */
+export interface PresetResetPreview {
+	/** Existing presets whose configuration differs from the restored state. */
+	modifiedPresets: string[];
+	/** Existing presets that will disappear (renamed entries, skipped presets). */
+	removedPresets: string[];
+	/** Default presets missing from the current list that will be restored. */
+	restoredPresets: string[];
+	/** Default preset keywords omitted because a custom marker owns them. */
+	droppedKeywords: PresetResetKeywordDrop[];
+	/** Default presets skipped because all their keywords are custom-owned. */
+	skippedPresets: string[];
+	/** Custom markers kept unchanged, in their current order. */
+	keptCustomMarkers: string[];
+}
+
+export interface PresetResetPlan {
+	items: MarkerItem[];
+	preview: PresetResetPreview;
+}
+
+function markerKey(name: string): string {
+	return normalizeKeyword(name).toLowerCase();
+}
+
+function markerName(item: MarkerItem): string {
+	return (
+		normalizeKeyword(item.name) ||
+		normalizeKeyword(item.keywords[0] ?? '')
+	);
+}
+
+function presetConfigSignature(raw: MarkerItem): string {
+	const item = normalizeItem(raw);
+	return JSON.stringify([
+		item.name,
+		item.keywords,
+		item.color.toLowerCase(),
+		item.borderColor.toLowerCase(),
+		item.borderWidth,
+		item.style,
+		item.radius,
+		item.scope,
+		item.matchMode,
+		item.indicator,
+		item.matchRegions,
+		item.enabled,
+		[...item.ignoredKeywordWarnings].sort(),
+	]);
+}
+
+// Compute both the reset result and its user-facing impact from one pass so
+// the confirmation preview can never drift from what applying the reset does.
+// Built-in presets are restored to their default name, keywords, look and
+// enabled state; custom markers keep their order untouched. Keywords already
+// owned by a custom marker are omitted from restored presets, and a preset
+// whose keywords are all custom-owned is skipped.
+export function planBuiltinPresetReset(items: MarkerItem[]): PresetResetPlan {
 	const customItems = items.filter((item) => item.preset !== true);
 	const customKeywords = new Set<string>();
 	for (const item of customItems) {
@@ -160,17 +217,77 @@ export function resetBuiltinPresets(items: MarkerItem[]): MarkerItem[] {
 			if (key) customKeywords.add(key);
 		}
 	}
-	const presets: MarkerItem[] = [];
+
+	const currentPresets = new Map<string, MarkerItem>();
+	for (const item of items) {
+		if (item.preset !== true) continue;
+		const key = markerKey(item.name);
+		if (!currentPresets.has(key)) currentPresets.set(key, item);
+	}
+
+	const preview: PresetResetPreview = {
+		modifiedPresets: [],
+		removedPresets: [],
+		restoredPresets: [],
+		droppedKeywords: [],
+		skippedPresets: [],
+		keptCustomMarkers: customItems.map(markerName),
+	};
+	const restoredPresets: MarkerItem[] = [];
+	const restoredByKey = new Map<string, MarkerItem>();
+
 	for (const preset of defaultItems()) {
-		const keywords = preset.keywords.filter(
-			(keyword) => !customKeywords.has(normalizeKeyword(keyword).toLowerCase())
-		);
-		if (keywords.length === 0) continue;
-		presets.push(
+		const keywords: string[] = [];
+		for (const keyword of preset.keywords) {
+			if (customKeywords.has(normalizeKeyword(keyword).toLowerCase())) {
+				preview.droppedKeywords.push({
+					preset: preset.name,
+					keyword,
+				});
+			} else {
+				keywords.push(keyword);
+			}
+		}
+		if (keywords.length === 0) {
+			preview.skippedPresets.push(preset.name);
+			continue;
+		}
+		const nextPreset =
 			keywords.length === preset.keywords.length
 				? preset
-				: normalizeItem({ ...preset, keywords })
-		);
+				: normalizeItem({ ...preset, keywords });
+		restoredPresets.push(nextPreset);
+		restoredByKey.set(markerKey(nextPreset.name), nextPreset);
 	}
-	return [...presets, ...customItems];
+
+	for (const [key, current] of currentPresets) {
+		const restored = restoredByKey.get(key);
+		if (!restored) {
+			preview.removedPresets.push(current.name);
+		} else if (
+			presetConfigSignature(current) !== presetConfigSignature(restored)
+		) {
+			preview.modifiedPresets.push(current.name);
+		}
+	}
+	for (const [key, restored] of restoredByKey) {
+		if (!currentPresets.has(key)) {
+			preview.restoredPresets.push(restored.name);
+		}
+	}
+
+	return {
+		items: [...restoredPresets, ...customItems],
+		preview,
+	};
+}
+
+export function previewBuiltinPresetReset(
+	items: MarkerItem[]
+): PresetResetPreview {
+	return planBuiltinPresetReset(items).preview;
+}
+
+export function resetBuiltinPresets(items: MarkerItem[]): MarkerItem[] {
+	return planBuiltinPresetReset(items).items;
 }

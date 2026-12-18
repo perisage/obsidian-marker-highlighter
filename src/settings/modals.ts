@@ -1,10 +1,16 @@
 import { App, Modal, Notice } from 'obsidian';
 import { t } from '../i18n';
 
+export interface ConfirmModalDetail {
+	label: string;
+	value: string;
+}
+
 export interface ConfirmModalOptions {
 	title: string;
 	message: string;
 	confirmLabel: string;
+	details?: ConfirmModalDetail[];
 	onConfirm: () => void;
 }
 
@@ -20,6 +26,21 @@ export class ConfirmModal extends Modal {
 		this.setTitle(this.options.title);
 		this.contentEl.empty();
 		this.contentEl.createEl('p', { text: this.options.message });
+		const details = this.options.details ?? [];
+		if (details.length > 0) {
+			const detailsEl = this.contentEl.createDiv({ cls: 'cc-modal-details' });
+			for (const detail of details) {
+				const row = detailsEl.createDiv({ cls: 'cc-modal-detail' });
+				row.createDiv({
+					cls: 'cc-modal-detail-label',
+					text: detail.label,
+				});
+				row.createDiv({
+					cls: 'cc-modal-detail-value',
+					text: detail.value,
+				});
+			}
+		}
 		const actions = this.contentEl.createDiv({ cls: 'cc-modal-actions' });
 		const cancelBtn = actions.createEl('button', {
 			text: t('common.cancel'),

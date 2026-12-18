@@ -1,12 +1,20 @@
 import type { App } from 'obsidian';
 import { applyCustomMarkerOrder } from '../../core/order';
-import { resetBuiltinPresets } from '../../core/presets';
+import {
+	previewBuiltinPresetReset,
+	resetBuiltinPresets,
+} from '../../core/presets';
 import { defaultRadiusFor } from '../../core/style';
 import type { MarkerItem } from '../../core/types';
 import { t } from '../../i18n';
 import type MarkerHighlighterPlugin from '../../main';
 import { ColorPopoverManager } from '../controls/color-control';
-import { ConfirmModal, showUndoNotice, type ConfirmModalOptions } from '../modals';
+import {
+	ConfirmModal,
+	showUndoNotice,
+	type ConfirmModalDetail,
+	type ConfirmModalOptions,
+} from '../modals';
 import type { SectionKey, SettingsController } from './editor';
 import { renderLegacySettings } from './sections';
 
@@ -185,9 +193,65 @@ export class MarkerSettingsController implements SettingsController {
 
 	confirmResetPresets(): void {
 		this.closeColorPopover();
+		const preview = previewBuiltinPresetReset(this.plugin.settings.items);
+		const separator = t('common.listSeparator');
+		const join = (values: string[]): string => values.join(separator);
+		const overwritten = [
+			...preview.modifiedPresets,
+			...preview.removedPresets,
+		];
+		const details: ConfirmModalDetail[] = [];
+		if (overwritten.length > 0) {
+			details.push({
+				label: t('settings.resetPreviewOverwrite'),
+				value: join(overwritten),
+			});
+		}
+		if (preview.restoredPresets.length > 0) {
+			details.push({
+				label: t('settings.resetPreviewRestore'),
+				value: join(preview.restoredPresets),
+			});
+		}
+		if (preview.droppedKeywords.length > 0) {
+			details.push({
+				label: t('settings.resetPreviewRemovedKeywords'),
+				value: join(
+					preview.droppedKeywords.map((entry) =>
+						t('settings.resetPreviewKeywordEntry', {
+							preset: entry.preset,
+							keyword: entry.keyword,
+						})
+					)
+				),
+			});
+		}
+		if (preview.skippedPresets.length > 0) {
+			details.push({
+				label: t('settings.resetPreviewSkippedPresets'),
+				value: join(preview.skippedPresets),
+			});
+		}
+		details.push({
+			label: t('settings.resetPreviewKeptCustom', {
+				count: preview.keptCustomMarkers.length,
+			}),
+			value:
+				preview.keptCustomMarkers.length > 0
+					? join(preview.keptCustomMarkers)
+					: t('settings.resetPreviewNone'),
+		});
+		const hasChanges =
+			overwritten.length > 0 ||
+			preview.restoredPresets.length > 0 ||
+			preview.droppedKeywords.length > 0 ||
+			preview.skippedPresets.length > 0;
 		this.confirm({
 			title: t('settings.resetConfirmTitle'),
-			message: t('settings.resetConfirmMessage'),
+			message: hasChanges
+				? t('settings.resetConfirmMessage')
+				: t('settings.resetPreviewNoChanges'),
+			details,
 			confirmLabel: t('settings.resetDefaults'),
 			onConfirm: () => {
 				this.clearPresetDrafts();

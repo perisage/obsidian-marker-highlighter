@@ -1947,6 +1947,36 @@ body .notice-container .notice.cc-notice {
     background-color: var(--background-modifier-hover);
 }
 
+/* Confirmation dialog impact details */
+.modal .cc-modal-details {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: min(50vh, 320px);
+    overflow-y: auto;
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background-color: var(--background-secondary);
+    font-size: var(--font-ui-small);
+}
+
+.modal .cc-modal-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.modal .cc-modal-detail-label {
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.modal .cc-modal-detail-value {
+    color: var(--text-normal);
+    overflow-wrap: anywhere;
+}
+
 /* Confirmation dialog actions */
 .modal .cc-modal-actions {
     display: flex;

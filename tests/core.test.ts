@@ -31,6 +31,7 @@ import {
 } from '../src/core/keyword';
 import {
 	defaultItems,
+	previewBuiltinPresetReset,
 	resetBuiltinPresets,
 } from '../src/core/presets';
 import {
@@ -706,6 +707,100 @@ describe('preset reset', () => {
 		expect(skipped).toHaveLength(11);
 		expect(skipped.some((item) => item.name === 'HACK')).toBe(false);
 		expect(skipped.filter((item) => item.preset === true)).toHaveLength(10);
+	});
+
+	it('previews no preset changes while listing kept custom markers', () => {
+		const custom = customItem({ name: 'Mine', keywords: ['MINE:'] });
+		const preview = previewBuiltinPresetReset([...defaultItems(), custom]);
+		expect(preview).toEqual({
+			modifiedPresets: [],
+			removedPresets: [],
+			restoredPresets: [],
+			droppedKeywords: [],
+			skippedPresets: [],
+			keptCustomMarkers: ['Mine'],
+		});
+	});
+
+	it('previews modified, renamed, removed and restored presets', () => {
+		const items = defaultItems();
+		const task = items.find((item) => item.name === 'TASK');
+		if (!task) throw new Error('missing TASK preset');
+		task.color = '#000000';
+		const wip = items.find((item) => item.name === 'WIP');
+		if (!wip) throw new Error('missing WIP preset');
+		wip.name = 'Doing';
+		const withoutHack = items.filter((item) => item.name !== 'HACK');
+		const preview = previewBuiltinPresetReset(withoutHack);
+
+		expect(preview.modifiedPresets).toEqual(['TASK']);
+		expect(preview.removedPresets).toEqual(['Doing']);
+		expect(preview.restoredPresets).toEqual(['WIP', 'HACK']);
+		expect(preview.droppedKeywords).toEqual([]);
+		expect(preview.skippedPresets).toEqual([]);
+		expect(preview.keptCustomMarkers).toEqual([]);
+	});
+
+	it('previews keyword conflicts and fully skipped presets', () => {
+		const customTbd = customItem({ name: 'Tbd', keywords: ['tbd:'] });
+		const customHack = customItem({
+			name: 'MyHack',
+			keywords: ['HACK:', 'XXX:'],
+		});
+		const preview = previewBuiltinPresetReset([
+			...defaultItems(),
+			customTbd,
+			customHack,
+		]);
+
+		expect(preview.droppedKeywords).toEqual([
+			{ preset: 'TASK', keyword: 'TBD:' },
+			{ preset: 'HACK', keyword: 'HACK:' },
+			{ preset: 'HACK', keyword: 'XXX:' },
+		]);
+		expect(preview.skippedPresets).toEqual(['HACK']);
+		expect(preview.modifiedPresets).toEqual(['TASK']);
+		expect(preview.removedPresets).toEqual(['HACK']);
+		expect(preview.restoredPresets).toEqual([]);
+		expect(preview.keptCustomMarkers).toEqual(['Tbd', 'MyHack']);
+	});
+
+	it('matches preview categories to the actual reset result', () => {
+		const items = defaultItems();
+		const task = items.find((item) => item.name === 'TASK');
+		if (!task) throw new Error('missing TASK preset');
+		task.enabled = false;
+		const wip = items.find((item) => item.name === 'WIP');
+		if (!wip) throw new Error('missing WIP preset');
+		wip.name = 'Doing';
+		const customHack = customItem({
+			name: 'MyHack',
+			keywords: ['HACK:', 'XXX:'],
+		});
+		const custom = customItem({ name: 'Mine', keywords: ['MINE:'] });
+		items.push(customHack, custom);
+
+		const preview = previewBuiltinPresetReset(items);
+		const next = resetBuiltinPresets(items);
+
+		expect(next.find((item) => item.name === 'TASK')?.enabled).toBe(true);
+		expect(next.find((item) => item.name === 'WIP')).toBeDefined();
+		expect(next.some((item) => item.name === 'HACK')).toBe(false);
+		expect(next.some((item) => item.name === 'Doing')).toBe(false);
+		expect(next.filter((item) => item.preset !== true)).toEqual([
+			customHack,
+			custom,
+		]);
+		expect(preview.modifiedPresets).toEqual(['TASK']);
+		expect(preview.removedPresets).toEqual(
+			expect.arrayContaining(['Doing', 'HACK'])
+		);
+		expect(preview.restoredPresets).toEqual(['WIP']);
+		expect(preview.skippedPresets).toEqual(['HACK']);
+		expect(preview.droppedKeywords).toEqual([
+			{ preset: 'HACK', keyword: 'HACK:' },
+			{ preset: 'HACK', keyword: 'XXX:' },
+		]);
 	});
 });
 
