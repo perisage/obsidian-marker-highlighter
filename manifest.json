@@ -1,7 +1,7 @@
 {
 	"id": "marker-highlighter",
 	"name": "Marker Highlighter",
-	"version": "1.15.3",
+	"version": "1.15.4",
 	"minAppVersion": "1.7.2",
 	"description": "Highlight TODO:, FIXME:, HACK:, WIP:, BUG:, NOTE:, REVIEW: and custom markers with semantic colors, borders and style presets, plus a Marker Tree sidebar grouped by heading or draggable marker type.",
 	"author": "PeriSage",
