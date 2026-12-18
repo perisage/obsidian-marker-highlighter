@@ -1,6 +1,7 @@
 import { setIcon } from 'obsidian';
 import { t } from '../../i18n';
 import type { MarkerItem } from '../../core/types';
+import { toggleFlag } from '../../core/ui-state';
 import { renderMarkerCard, type SectionKey, type SettingsController } from './editor';
 
 function describeSection(
@@ -119,7 +120,7 @@ function buildSectionHeader(
 	});
 
 	const toggleSection = () => {
-		controller.collapsedSections[key] = !controller.collapsedSections[key];
+		toggleFlag(controller.collapsedSections, key);
 		controller.rerender();
 	};
 	toggle.addEventListener('click', toggleSection);

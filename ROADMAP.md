@@ -13,7 +13,7 @@
 - 设置页：中英文界面随 Obsidian 语言切换（`src/i18n`，`zh*` → 中文，其余 → 英文；标记名与关键字不翻译）；自定义标记与内置预设分区展示，操作按钮位于各自分区标题内；内置预设默认锁定，可解锁编辑；关键字芯片编辑与名称校验；自定义卡片支持鼠标/触屏拖动排序；`Reset to Defaults` 确认前列出具体影响范围并保留自定义标记；删除有确认与 5 秒 Undo；预设与默认定义不一致时设置页显示一次性可关闭的升级提示并可直达 `Reset to Defaults`；已拆分为 `tab.ts` 外壳、`markers/controller.ts`、`markers/sections.ts`、`markers/editor.ts`、`markers/drag.ts`、`markers/definitions.ts`、`search.ts`、`controls/` 与 `modals.ts`
 - 设置搜索（Obsidian 1.13+）：声明式定义细分到分区标题（别名包含 Add Marker / Reset to Defaults / Edit Presets）与每个自定义标记、内置预设，索引名称、关键字与中英文别名；1.7.2–1.12 走 `display()` 回退
 - 匹配实现要点：所有启用关键字合并为单个不区分大小写的正则，较长关键字优先；默认整词边界仅对 ASCII `[A-Za-z0-9_]` 生效；不自动补加或去掉冒号
-- 质量现状：`pnpm run build`、`pnpm test`（57 个 Vitest 用例）、`pnpm run lint` 通过（0 errors、0 warnings）；`scripts/check-css.mjs` 已接入 lint，禁止样式使用 `!important`
+- 质量现状：`pnpm run build`、`pnpm test`（72 个 Vitest 用例，含核心逻辑、交互纯函数与 i18n）、`pnpm run lint` 通过（0 errors、0 warnings）；`scripts/check-css.mjs` 已接入 lint，禁止样式使用 `!important`
 
 ## 设计约束
 
@@ -123,18 +123,6 @@
 
 **验收要点**：长笔记中编辑流畅；折叠状态在刷新与切换笔记后保持；无焦点跳动。
 
-### I2. 交互逻辑回归测试
-
-**问题**：现有 57 个测试集中在核心逻辑、i18n 字典与搜索别名；设置页与 Marker Tree 的交互状态（颜色弹层开关、自定义卡片与类型排序、折叠状态、重置保留自定义项、Undo）缺少自动化回归测试，修复过的问题容易复发。
-
-**待做**：
-
-- 将可提取的交互逻辑抽为纯函数并补测试：排序计算、折叠状态、重置保留项、弹层开关等
-- 对关键 DOM 行为补充最小 DOM 测试或可复现手动检查清单
-- 保持 `pnpm run build && pnpm test && pnpm run lint` 作为提交前必跑项
-
-**验收要点**：上述交互均有自动化测试或可复现检查清单；后续改动不再回归已修复问题。
-
 ---
 
 ## 建议实施顺序
@@ -143,7 +131,6 @@
 2. **F2 笔记内快捷导航与插入命令 + I1 Marker Tree 局部更新与状态保留 + F5 筛选**（高频体验）
 3. **F3 匹配测试器与大小写敏感**（配置可靠性）
 4. **F4 配置导入 / 导出 + F6 查询块 + F7 复制行与块链接**（工作流扩展）
-5. **I2 交互逻辑回归测试**（长期维护质量）
 
 若只选三件事先做：**F1 全库总览**、**F2 笔记内命令**、**I1 Marker Tree 局部更新与状态保留**。
 

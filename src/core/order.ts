@@ -71,3 +71,85 @@ export function applyCustomMarkerOrder(
 	});
 	return changed;
 }
+
+/**
+ * Insertion slot for a drag gesture: the number of item centers above the
+ * pointer position. Shared by custom-marker cards and Marker Tree type rows
+ * so both gestures use the same midpoint rule.
+ */
+export function dropIndexFromCenters(
+	centers: readonly number[],
+	pointerPosition: number
+): number {
+	let index = 0;
+	for (const center of centers) {
+		if (center < pointerPosition) index++;
+	}
+	return index;
+}
+
+/**
+ * Assemble the custom-marker order after a card drag from the data-index
+ * values read from the rendered DOM. Invalid or out-of-range indices are
+ * ignored and non-custom (preset) entries are excluded. Returns null when the
+ * dragged card is missing, isn't a custom marker, or already carries a preset.
+ */
+export function buildCustomMarkerDragOrder(
+	items: readonly MarkerItem[],
+	otherIndices: readonly (number | null | undefined)[],
+	draggedIndex: number | null | undefined,
+	dropIndex: number
+): MarkerItem[] | null {
+	if (
+		typeof draggedIndex !== 'number' ||
+		!Number.isInteger(draggedIndex) ||
+		draggedIndex < 0 ||
+		draggedIndex >= items.length
+	) {
+		return null;
+	}
+	const dragged = items[draggedIndex];
+	if (!dragged || dragged.preset === true) return null;
+	const ordered: MarkerItem[] = [];
+	for (const index of otherIndices) {
+		if (
+			typeof index !== 'number' ||
+			!Number.isInteger(index) ||
+			index < 0 ||
+			index >= items.length
+		) {
+			continue;
+		}
+		const entry = items[index];
+		if (!entry || entry.preset === true || entry === dragged) continue;
+		ordered.push(entry);
+	}
+	const at = Math.max(0, Math.min(ordered.length, Math.trunc(dropIndex)));
+	ordered.splice(at, 0, dragged);
+	return ordered;
+}
+
+/** Remove one item in place and return its old index, or -1 if absent. */
+export function removeItemWithIndex(
+	items: MarkerItem[],
+	item: MarkerItem
+): number {
+	const index = items.indexOf(item);
+	if (index !== -1) items.splice(index, 1);
+	return index;
+}
+
+/**
+ * Undo helper: put a removed item back at its saved position. A missing
+ * saved index (-1) appends at the end and out-of-range indices clamp to the
+ * current list length.
+ */
+export function restoreItemAtIndex(
+	items: MarkerItem[],
+	item: MarkerItem,
+	index: number
+): void {
+	const at =
+		index < 0 ? items.length : Math.min(Math.trunc(index), items.length);
+	items.splice(at, 0, item);
+}

@@ -1,5 +1,6 @@
 import { COLOR_PALETTE } from '../../core/constants';
 import { isValidHex } from '../../core/style';
+import { isInsidePopover, shouldDismissPopover } from '../../core/ui-state';
 import { t } from '../../i18n';
 
 interface ColorPopoverHandle {
@@ -60,23 +61,27 @@ export class ColorPopoverManager {
 			this.close();
 		});
 
-		const isInsidePopover = (event: Event): boolean => {
-			// Do not use `target instanceof Node`: Obsidian can render settings in
-			// another window/realm, where the global Node constructor belongs to a
-			// different realm and the check fails. `contains` works across realms.
-			const target = event.target as Node | null;
-			if (!target) return true;
-			return pop.contains(target) || anchor.contains(target);
-		};
 		const onOutsideInteraction = (event: Event) => {
-			if (isInsidePopover(event)) return;
+			// Use `contains` instead of `instanceof Node`: Obsidian can render
+			// settings in another window/realm where the global Node constructor
+			// belongs to a different realm and the check would fail.
+			const inside = isInsidePopover(event.target, pop, anchor);
+			if (!shouldDismissPopover(event.type, undefined, inside)) return;
 			// Dismiss without picking a color: the previously selected color
 			// stays untouched and the panel closes as soon as the user starts
 			// editing any other setting (pointer, mouse, touch or keyboard).
 			this.close();
 		};
 		const onKeyDown = (event: Event) => {
-			if ((event as KeyboardEvent).key === 'Escape') this.close();
+			if (
+				shouldDismissPopover(
+					'keydown',
+					(event as KeyboardEvent).key,
+					true
+				)
+			) {
+				this.close();
+			}
 		};
 
 		// Registered synchronously: the pointerdown/mousedown that opened the

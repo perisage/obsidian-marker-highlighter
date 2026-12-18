@@ -2,13 +2,23 @@ import { setIcon } from 'obsidian';
 import { MAX_RADIUS, MIN_RADIUS } from '../../core/constants';
 import { replaceTreeTypeKey } from '../../core/grouping';
 import {
-	deriveMarkerName,
 	keywordNeedsSymbolWarning,
 	normalizeKeyword,
-	normalizeKeywordList,
 	validateMarkerKeywords,
 	validateMarkerName,
 } from '../../core/keyword';
+import {
+	addKeywordsToDraft,
+	appendColonToKeyword,
+	finalizeDraftForSave,
+	ignoreKeywordWarning,
+	parseKeywordInput,
+	removeKeywordAt,
+} from '../../core/marker-draft';
+import {
+	removeItemWithIndex,
+	restoreItemAtIndex,
+} from '../../core/order';
 import {
 	clampBorderWidth,
 	clampRadius,
@@ -213,14 +223,7 @@ export function renderMarkerCard(
 			}
 			return;
 		}
-		working.name = normalizeKeyword(working.name);
-		working.keywords = normalizeKeywordList(working.keywords);
-		const activeKeywords = new Set(
-			working.keywords.map((keyword) => keyword.toLowerCase())
-		);
-		working.ignoredKeywordWarnings = working.ignoredKeywordWarnings.filter(
-			(keyword) => activeKeywords.has(keyword)
-		);
+		finalizeDraftForSave(working);
 		if (draft) {
 			const committed = controller.cloneMarkerItem({
 				...working,
@@ -315,22 +318,20 @@ export function renderMarkerCard(
 					}
 					const removedDraft = controller.editDrafts.get(item);
 					controller.editDrafts.delete(item);
-					const removedIndex = controller.plugin.settings.items.indexOf(item);
-					if (removedIndex !== -1) {
-						controller.plugin.settings.items.splice(removedIndex, 1);
-					}
+					const removedIndex = removeItemWithIndex(
+						controller.plugin.settings.items,
+						item
+					);
 					controller.scheduleRefresh();
 					controller.rerender();
 					controller.showUndoNotice(
 						t('settings.deletedMarker', { name: label }),
 						() => {
-							const insertAt = Math.min(
-								removedIndex === -1
-									? controller.plugin.settings.items.length
-									: removedIndex,
-								controller.plugin.settings.items.length
+							restoreItemAtIndex(
+								controller.plugin.settings.items,
+								item,
+								removedIndex
 							);
-							controller.plugin.settings.items.splice(insertAt, 0, item);
 							if (removedDraft) controller.editDrafts.set(item, removedDraft);
 							controller.scheduleRefresh();
 							controller.rerender();
@@ -355,13 +356,7 @@ export function renderMarkerCard(
 	let renderChips: (() => void) | null = null;
 
 	const removeKeyword = (removeIndex: number): void => {
-		const removed = working.keywords[removeIndex];
-		if (removed === undefined) return;
-		working.keywords.splice(removeIndex, 1);
-		const key = normalizeKeyword(removed).toLowerCase();
-		working.ignoredKeywordWarnings = working.ignoredKeywordWarnings.filter(
-			(entry) => entry !== key
-		);
+		if (removeKeywordAt(working, removeIndex) === null) return;
 		addErrorMessage = '';
 		renderChips?.();
 		syncValidation?.();
@@ -455,42 +450,23 @@ export function renderMarkerCard(
 
 		const addKeywordsFromInput = (): boolean => {
 			if (!addInput) return true;
-			const raw = addInput.value;
-			const parts = raw
-				.split(/[,，\n]+/)
-				.map((part) => normalizeKeyword(part))
-				.filter(Boolean);
+			const parts = parseKeywordInput(addInput.value);
 			if (parts.length === 0) {
 				addInput.value = '';
 				addErrorMessage = '';
 				syncValidation?.();
 				return true;
 			}
-			let added = false;
-			let duplicateMessage = '';
-			for (const part of parts) {
-				if (
-					working.keywords.some(
-						(existing) => existing.toLowerCase() === part.toLowerCase()
-					)
-				) {
-					duplicateMessage = t('settings.keywordAlreadyInMarker', {
-						keyword: part,
-					});
-					continue;
-				}
-				working.keywords.push(part);
-				added = true;
-				if (!normalizeKeyword(working.name)) {
-					working.name = deriveMarkerName([part]);
-					nameInput.value = working.name;
-				}
-			}
+			const wasUnnamed = !normalizeKeyword(working.name);
+			const { added, duplicate } = addKeywordsToDraft(working, parts);
 			if (!added) {
-				addErrorMessage = duplicateMessage || t('settings.enterKeyword');
+				addErrorMessage = duplicate
+					? t('settings.keywordAlreadyInMarker', { keyword: duplicate })
+					: t('settings.enterKeyword');
 				syncValidation?.();
 				return false;
 			}
+			if (wasUnnamed) nameInput.value = working.name;
 			addInput.value = '';
 			addErrorMessage = '';
 			renderChips?.();
@@ -597,20 +573,7 @@ export function renderMarkerCard(
 			attr: { role: 'status', 'aria-live': 'polite' },
 		});
 		const appendColon = (targetKeyword: string): void => {
-			const targetKey = normalizeKeyword(targetKeyword).toLowerCase();
-			const itemIndex = working.keywords.findIndex(
-				(keyword) => normalizeKeyword(keyword).toLowerCase() === targetKey
-			);
-			if (itemIndex < 0) return;
-			const value = normalizeKeyword(working.keywords[itemIndex]).replace(
-				/\s+$/,
-				''
-			);
-			if (!value || /[:：]$/.test(value)) return;
-			working.keywords[itemIndex] = `${value}:`;
-			working.ignoredKeywordWarnings = working.ignoredKeywordWarnings.filter(
-				(entry) => entry !== targetKey
-			);
+			if (!appendColonToKeyword(working, targetKeyword)) return;
 			renderChips?.();
 			syncKeywordWarning?.();
 			syncValidation?.();
@@ -659,10 +622,7 @@ export function renderMarkerCard(
 					},
 				});
 				ignoreBtn.addEventListener('click', () => {
-					const key = keyword.toLowerCase();
-					if (!working.ignoredKeywordWarnings.includes(key)) {
-						working.ignoredKeywordWarnings.push(key);
-					}
+					ignoreKeywordWarning(working, keyword);
 					syncKeywordWarning?.();
 					syncValidation?.();
 				});

@@ -8,7 +8,9 @@ import {
 	moveTypeKeyToEdge,
 	reorderVisibleTypeKeys,
 } from '../core/grouping';
+import { dropIndexFromCenters } from '../core/order';
 import { buildInlineStyle, tagClasses } from '../core/style';
+import { MarkerTreeExpansionState } from '../core/ui-state';
 import { refreshLocale, t } from '../i18n';
 import type {
 	CompiledMatcher,
@@ -22,12 +24,9 @@ type FocusKind = 'toggle' | 'more';
 
 export class MarkerTreeView extends ItemView {
 	plugin: MarkerHighlighterPlugin;
-	private expandedHeadings = new Set<string>();
-	// Types in "Group by marker type" are expanded by default; this set only
-	// tracks the ones the user explicitly collapsed.
-	private collapsedTypes = new Set<string>();
-	private rootExpanded = true;
-	private _renderedPath: string | null = null;
+	// Headings start collapsed and types start expanded; switching notes
+	// resets the expansion state while refreshes of the same note keep it.
+	private expansion = new MarkerTreeExpansionState();
 	private _refreshTimer: number | null = null;
 	private _pendingRefresh = false;
 	private _typeOrder: string[] = [];
@@ -211,11 +210,7 @@ export class MarkerTreeView extends ItemView {
 		const file = view && view.file;
 		const path = file ? file.path : null;
 
-		if (this._renderedPath !== path) {
-			this._renderedPath = path;
-			this.expandedHeadings.clear();
-			this.collapsedTypes.clear();
-			this.rootExpanded = true;
+		if (this.expansion.syncPath(path)) {
 			this._typeOrder = [];
 		}
 
@@ -256,7 +251,7 @@ export class MarkerTreeView extends ItemView {
 		const rootRow = root.createDiv({ cls: 'marker-tree-row marker-tree-root-row' });
 		const rootChevron = rootRow.createSpan({ cls: 'marker-tree-chevron' });
 		setIcon(rootChevron, 'chevron-right');
-		if (this.rootExpanded) rootChevron.addClass('is-expanded');
+		if (this.expansion.rootExpanded) rootChevron.addClass('is-expanded');
 		const fileIcon = rootRow.createSpan({ cls: 'marker-tree-file-icon' });
 		setIcon(fileIcon, 'file-text');
 		rootRow.createSpan({
@@ -266,11 +261,11 @@ export class MarkerTreeView extends ItemView {
 		});
 		rootRow.createSpan({ cls: 'marker-tree-badge', text: String(tree.total) });
 		rootRow.addEventListener('click', () => {
-			this.rootExpanded = !this.rootExpanded;
+			this.expansion.toggleRoot();
 			this.refreshTree();
 		});
 
-		if (!this.rootExpanded) return;
+		if (!this.expansion.rootExpanded) return;
 
 		const groupsEl = root.createDiv({ cls: 'marker-tree-children' });
 
@@ -284,7 +279,7 @@ export class MarkerTreeView extends ItemView {
 			const groupEl = groupsEl.createDiv({
 				cls: 'marker-tree-node marker-tree-heading-group',
 			});
-			const expanded = this.expandedHeadings.has(group.key);
+			const expanded = this.expansion.isHeadingExpanded(group.key);
 
 			const headingRow = groupEl.createDiv({
 				cls: 'marker-tree-row marker-tree-heading-row',
@@ -313,11 +308,7 @@ export class MarkerTreeView extends ItemView {
 				text: String(group.items.length),
 			});
 			headingRow.addEventListener('click', () => {
-				if (this.expandedHeadings.has(group.key)) {
-					this.expandedHeadings.delete(group.key);
-				} else {
-					this.expandedHeadings.add(group.key);
-				}
+				this.expansion.toggleHeading(group.key);
 				this.refreshTree();
 			});
 
@@ -348,7 +339,7 @@ export class MarkerTreeView extends ItemView {
 		this._typeGroupEls.clear();
 
 		for (const group of typeGroups) {
-			const expanded = !this.collapsedTypes.has(group.key);
+			const expanded = this.expansion.isTypeExpanded(group.key);
 			const groupEl = groupsEl.createDiv({
 				cls: 'marker-tree-node marker-tree-type-group',
 			});
@@ -393,11 +384,7 @@ export class MarkerTreeView extends ItemView {
 			});
 			toggle.addEventListener('click', (event) => {
 				event.stopPropagation();
-				if (this.collapsedTypes.has(group.key)) {
-					this.collapsedTypes.delete(group.key);
-				} else {
-					this.collapsedTypes.add(group.key);
-				}
+				this.expansion.toggleType(group.key);
 				const scrollTop = this.listEl.scrollTop;
 				this.refreshTree();
 				this.listEl.scrollTop = scrollTop;
@@ -659,17 +646,15 @@ export class MarkerTreeView extends ItemView {
 				const containerRect = container.getBoundingClientRect();
 				const boxTop = containerRect.top + container.clientTop;
 				const pointerPos = pointerY - boxTop;
-				let index = 0;
-				for (const el of others) {
+				const centers = others.map((el) => {
 					const row = el.querySelector<HTMLElement>(
 						'.marker-tree-type-row'
 					);
-					const center = row
+					return row
 						? row.offsetTop + row.offsetHeight / 2
 						: el.offsetTop + el.offsetHeight / 2;
-					if (center < pointerPos) index++;
-				}
-				return index;
+				});
+				return dropIndexFromCenters(centers, pointerPos);
 			};
 
 			// Move the dashed slot to the new insertion point and FLIP-slide

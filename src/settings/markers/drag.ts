@@ -1,4 +1,8 @@
-import { applyCustomMarkerOrder } from '../../core/order';
+import {
+	applyCustomMarkerOrder,
+	buildCustomMarkerDragOrder,
+	dropIndexFromCenters,
+} from '../../core/order';
 import type { MarkerItem } from '../../core/types';
 
 export interface CustomDragDeps {
@@ -76,12 +80,10 @@ export function attachCustomMarkerDrag(
 				grabOffsetY +
 				initialRect.height / 2 -
 				containerTop;
-			let index = 0;
-			for (const el of others) {
-				const center = el.offsetTop + el.offsetHeight / 2;
-				if (center < cardCenter) index++;
-			}
-			return index;
+			const centers = others.map(
+				(el) => el.offsetTop + el.offsetHeight / 2
+			);
+			return dropIndexFromCenters(centers, cardCenter);
 		};
 
 		// Move the dashed slot to the new insertion point and FLIP-slide
@@ -225,16 +227,17 @@ export function attachCustomMarkerDrag(
 			if (dropIndex === initialIndex || initialIndex < 0) return;
 
 			const items = deps.items();
-			const ordered = others
-				.map((wrapper) => cardIn(wrapper))
-				.map((other) => (other ? items[Number(other.dataset.index)] : undefined))
-				.filter(
-					(entry): entry is MarkerItem =>
-						entry !== undefined && entry.preset !== true
-				);
-			const draggedItem = items[Number(card.dataset.index)];
-			if (!draggedItem || draggedItem.preset === true) return;
-			ordered.splice(dropIndex, 0, draggedItem);
+			const otherIndices = others.map((wrapper) => {
+				const other = cardIn(wrapper);
+				return other ? Number(other.dataset.index) : null;
+			});
+			const ordered = buildCustomMarkerDragOrder(
+				items,
+				otherIndices,
+				Number(card.dataset.index),
+				dropIndex
+			);
+			if (!ordered) return;
 			if (applyCustomMarkerOrder(items, ordered)) {
 				deps.scheduleRefresh();
 			}

@@ -37,6 +37,10 @@ pnpm run build
 pnpm test
 ```
 
+- Run `pnpm run build && pnpm test && pnpm run lint` before every commit.
+- `tests/interactions.test.ts` covers the pure interaction helpers in `src/core/order.ts` (drag drop index, drag order assembly, delete/undo restore), `src/core/marker-draft.ts` (keyword input, chips, colon fix, save normalization) and `src/core/ui-state.ts` (section/tree collapse state, popover dismissal guards).
+- DOM-only behaviors (color popover placement, pointer/touch dragging, Marker Tree focus handling) follow the reproducible checklist in `tests/manual-checklist.md`.
+
 ## Linting
 
 - ESLint is preconfigured with `eslint-plugin-obsidianmd` for Obsidian-specific rules.
