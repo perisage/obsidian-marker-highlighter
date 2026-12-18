@@ -161,6 +161,18 @@
     font-variant-numeric: tabular-nums;
 }
 
+.cc-settings .cc-settings-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.cc-import-input {
+    display: none;
+}
+
 /* One-time notice when saved built-in presets differ from the defaults */
 .cc-settings .cc-preset-notice {
     display: flex;
@@ -1993,6 +2005,34 @@ body .notice-container .notice.cc-notice {
 
 .notice .cc-notice-undo:hover {
     background-color: var(--background-modifier-hover);
+}
+
+/* Export / import configuration dialogs */
+.modal .cc-config-textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 200px;
+    max-height: 45vh;
+    margin-top: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background-color: var(--background-secondary);
+    color: var(--text-normal);
+    font-family: var(--font-monospace);
+    font-size: var(--font-ui-smaller);
+    line-height: 1.4;
+    resize: vertical;
+}
+
+.modal .cc-modal-error {
+    margin-top: 8px;
+    color: var(--text-error);
+    font-size: var(--font-ui-small);
+}
+
+.modal .cc-modal-error[hidden] {
+    display: none;
 }
 
 /* Confirmation dialog impact details */

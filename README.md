@@ -23,6 +23,7 @@ Highlight marker keywords such as `TODO:`, `FIXME:`, `WIP:`, `BUG:` and `NOTE:` 
 - **Marker Tree sidebar** — lists all markers in the current note, grouped either by Markdown heading or by marker type. Click any item to jump to that line. In type mode, drag a type row's grip handle to reorder it, use the row's **⋮** menu (**Move up / Move down / Move to top / Move to bottom**), or focus a type row and press `Alt+↑` / `Alt+↓`. Markers use the same content-region rules as the editor and Reading view, and the view updates live as you edit.
 - **Localized UI** — the settings page, Marker Tree, notices and commands follow Obsidian's language: English by default and Simplified Chinese when Obsidian is set to Chinese (`zh`, `zh-TW`, `zh-CN`, …). Marker names and keywords are not translated because they are the text matched in notes.
 - **Searchable settings** — on Obsidian 1.13+ the global settings search indexes **Add Marker**, **Reset to Defaults** and **Edit Presets**, plus each custom marker and each built-in preset. Search by a marker name or keyword such as `TODO` to jump straight to that marker.
+- **Import & export** — **Export Config** copies or downloads a versioned JSON file containing your custom markers and built-in presets. **Import Config** accepts pasted JSON or a configuration file and previews the changes first — added, overwritten and removed markers plus resolved name and keyword conflicts — and only replaces your markers after you confirm; invalid or unsupported input leaves your settings untouched.
 
 ## Marker Tree
 
@@ -86,6 +87,7 @@ Open **Settings → Community plugins → Browse**, search for **Marker Highligh
 - If any keyword ends with a letter or number instead of a colon or other symbol, the editor warns that it will also match that bare text in prose. Click **Add Colon** to append `:`, or **Ignore** to keep that keyword as-is.
 - Open the **Marker Tree** view from its ribbon icon or the **Open marker tree** command. Switch between grouping by heading and grouping by marker type from the view toolbar. In type mode, reorder type groups with the grip handle, the row **⋮** menu, or `Alt+↑` / `Alt+↓`.
 - If one keyword is a prefix of another (across all markers), the longer keyword takes precedence.
+- Use **Export Config** to copy or download a versioned JSON backup of your custom markers and built-in presets. **Import Config** accepts pasted JSON or a configuration file and previews added, overwritten and removed markers (including resolved name and keyword conflicts) before replacing your markers; cancelling leaves everything unchanged.
 
 ## Compatibility
 

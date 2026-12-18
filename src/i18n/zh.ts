@@ -2,6 +2,7 @@ import type { MessageKey } from './en';
 
 export const zh: Record<MessageKey, string> = {
 	'common.cancel': '取消',
+	'common.close': '关闭',
 	'common.undo': '撤销',
 	'common.listSeparator': '、',
 
@@ -43,6 +44,44 @@ export const zh: Record<MessageKey, string> = {
 	'settings.presetUpdateNotice':
 		'此版本更新了内置预设定义。你可以通过“恢复默认预设”应用更新；自定义标记会保留。',
 	'settings.presetUpdateDismiss': '关闭',
+
+	'settings.exportConfig': '导出配置',
+	'settings.importConfig': '导入配置',
+	'settings.exportTitle': '导出配置',
+	'settings.exportDesc':
+		'复制或下载这份带版本号的 JSON 文件，然后在其他设备或库中导入。',
+	'settings.copyJson': '复制 JSON',
+	'settings.downloadJson': '下载文件',
+	'settings.exportCopied': '已将导出的配置复制到剪贴板。',
+	'settings.exportCopyFailed': '无法自动复制，请选中文本后手动复制。',
+	'settings.exportDownloaded': '已下载配置文件。',
+	'settings.exportFailed': '无法导出配置文件。',
+	'settings.importModalTitle': '导入配置',
+	'settings.importModalDesc': '在下方粘贴导出的 JSON，或选择配置文件。',
+	'settings.importFile': '从文件导入',
+	'settings.importEmpty': '请先粘贴配置 JSON 或选择文件。',
+	'settings.importTitle': '导入配置？',
+	'settings.importConfirmLabel': '导入',
+	'settings.importDesc':
+		'导入会用导入的配置替换当前全部自定义标记与内置预设。确认前请查看下面的差异。',
+	'settings.importNoChanges': '导入的配置与当前标记完全一致，没有需要应用的更改。',
+	'settings.importDone': '已导入 {count} 个标记。',
+	'settings.importReadError': '无法读取所选文件。',
+	'settings.importInvalidJson': '配置不是有效的 JSON。',
+	'settings.importInvalidFormat': '这不是 Marker Highlighter 导出的配置文件。',
+	'settings.importUnsupportedVersion':
+		'不支持的配置版本 {version}。此插件支持版本 {supported}。',
+	'settings.importInvalidEntry': '配置中包含无效的标记条目。',
+	'settings.importPreviewAdded': '新增的标记（{count}）',
+	'settings.importPreviewOverwritten': '覆盖的标记（{count}）',
+	'settings.importPreviewRemoved': '移除的标记（{count}）',
+	'settings.importPreviewRenamed': '已处理的名称冲突（{count}）',
+	'settings.importPreviewRenamedEntry': '{from} → {to}',
+	'settings.importPreviewDroppedKeywords': '移除的重复关键字（{count}）',
+	'settings.importPreviewKeywordEntry': '{marker} · {keyword}',
+	'settings.importPreviewSkipped': '因无剩余关键字而跳过的标记（{count}）',
+	'settings.importPreviewOrder': '标记顺序',
+	'settings.importPreviewOrderChanged': '将按文件更新',
 
 	'settings.dragReorderMarker': '拖动以调整标记顺序',
 	'settings.dragToReorder': '拖动以调整顺序',
@@ -188,4 +227,6 @@ export const zh: Record<MessageKey, string> = {
 	'search.addAlias': '新建 创建 新标记',
 	'search.resetAlias': '恢复 重置 内置预设 默认',
 	'search.unlockAlias': '编辑预设 锁定 解锁',
+	'search.exportAlias': '导出 配置 备份 分享',
+	'search.importAlias': '导入 粘贴 配置 恢复',
 };

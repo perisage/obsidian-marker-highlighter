@@ -10,10 +10,10 @@
 - 高亮选项：每个标记可配置高亮范围（仅关键字 / 整行 / 段落）、匹配规则（整词 / 包含子串 / 仅行首）、左侧指示（行首短条 / 左侧细线 / 关闭）、内容区域（可逐个开启围栏代码块与行内代码；frontmatter 与注释始终跳过）
 - 三视图统一区域规则：`src/core/regions.ts` 是唯一判定入口，编辑区、阅读模式、Marker Tree 共用；数学公式与缩进式代码块暂未纳入
 - Marker Tree 侧边栏：仅扫描当前笔记；按标题分组（默认折叠）或按标记类型分组；点击跳转、折叠、实时刷新。类型分组支持鼠标/触屏拖动、行尾菜单与 `Alt+↑/↓` 键盘排序，并保存完整类型顺序（含当前笔记未出现的类型）
-- 设置页：中英文界面随 Obsidian 语言切换（`src/i18n`，`zh*` → 中文，其余 → 英文；标记名与关键字不翻译）；自定义标记与内置预设分区展示，操作按钮位于各自分区标题内；内置预设默认锁定，可解锁编辑；关键字芯片编辑与名称校验；自定义卡片支持鼠标/触屏拖动排序；`Reset to Defaults` 确认前列出具体影响范围并保留自定义标记；删除有确认与 5 秒 Undo；预设与默认定义不一致时设置页显示一次性可关闭的升级提示并可直达 `Reset to Defaults`；已拆分为 `tab.ts` 外壳、`markers/controller.ts`、`markers/sections.ts`、`markers/editor.ts`、`markers/drag.ts`、`markers/definitions.ts`、`search.ts`、`controls/` 与 `modals.ts`
+- 设置页：中英文界面随 Obsidian 语言切换（`src/i18n`，`zh*` → 中文，其余 → 英文；标记名与关键字不翻译）；自定义标记与内置预设分区展示，操作按钮位于各自分区标题内；内置预设默认锁定，可解锁编辑；关键字芯片编辑与名称校验；自定义卡片支持鼠标/触屏拖动排序；`Reset to Defaults` 确认前列出具体影响范围并保留自定义标记；支持复制或下载带版本号的配置 JSON，可通过粘贴 JSON 或选择文件导入，导入前列出新增 / 覆盖 / 移除差异并处理重名与重复关键字冲突；删除有确认与 5 秒 Undo；预设与默认定义不一致时设置页显示一次性可关闭的升级提示并可直达 `Reset to Defaults`；已拆分为 `tab.ts` 外壳、`markers/controller.ts`、`markers/sections.ts`、`markers/editor.ts`、`markers/drag.ts`、`markers/definitions.ts`、`search.ts`、`controls/` 与 `modals.ts`
 - 设置搜索（Obsidian 1.13+）：声明式定义细分到分区标题（别名包含 Add Marker / Reset to Defaults / Edit Presets）与每个自定义标记、内置预设，索引名称、关键字与中英文别名；1.7.2–1.12 走 `display()` 回退
 - 匹配实现要点：所有启用关键字合并为单个不区分大小写的正则，较长关键字优先；默认整词边界仅对 ASCII `[A-Za-z0-9_]` 生效；不自动补加或去掉冒号
-- 质量现状：`pnpm run build`、`pnpm test`（72 个 Vitest 用例，含核心逻辑、交互纯函数与 i18n）、`pnpm run lint` 通过（0 errors、0 warnings）；`scripts/check-css.mjs` 已接入 lint，禁止样式使用 `!important`
+- 质量现状：`pnpm run build`、`pnpm test`（81 个 Vitest 用例，含核心逻辑、交互纯函数、配置导入导出与 i18n）、`pnpm run lint` 通过（0 errors、0 warnings）；`scripts/check-css.mjs` 已接入 lint，禁止样式使用 `!important`
 
 ## 设计约束
 
@@ -63,17 +63,6 @@
 - 每个标记可开关大小写敏感（默认关闭，保持现有行为）
 
 **验收要点**：测试器结果与实际编辑器高亮一致；默认配置行为完全不变；非法输入不破坏现有配置。
-
-### F4. 配置导入 / 导出
-
-**问题**：自定义标记与预设修改只能在单个 vault 内使用，换设备、换 vault 或团队共享规范时只能手工重配。
-
-**内容**：
-
-- 将自定义标记与内置预设修改导出为带版本号的 JSON
-- 导入前预览差异（新增 / 覆盖 / 删除），处理名称与关键字冲突
-
-**验收要点**：导入非法文件不修改现有设置；导入前提供预览或确认；导出格式带版本号并保持兼容。
 
 ### F5. Marker Tree 筛选
 
@@ -130,7 +119,7 @@
 1. **F1 全库 Marker 总览**（最大能力缺口）
 2. **F2 笔记内快捷导航与插入命令 + I1 Marker Tree 局部更新与状态保留 + F5 筛选**（高频体验）
 3. **F3 匹配测试器与大小写敏感**（配置可靠性）
-4. **F4 配置导入 / 导出 + F6 查询块 + F7 复制行与块链接**（工作流扩展）
+4. **F6 查询块 + F7 复制行与块链接**（工作流扩展）
 
 若只选三件事先做：**F1 全库总览**、**F2 笔记内命令**、**I1 Marker Tree 局部更新与状态保留**。
 

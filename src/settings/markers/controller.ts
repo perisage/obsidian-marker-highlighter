@@ -1,4 +1,13 @@
-import type { App } from 'obsidian';
+import { Notice, type App } from 'obsidian';
+import {
+	CONFIG_VERSION,
+	parseConfigExport,
+	planConfigImport,
+	previewHasChanges,
+	serializeConfig,
+	type ConfigImportErrorReason,
+	type ConfigImportPreview,
+} from '../../core/config-transfer';
 import { applyCustomMarkerOrder } from '../../core/order';
 import {
 	defaultPresetSignature,
@@ -13,9 +22,12 @@ import type MarkerHighlighterPlugin from '../../main';
 import { ColorPopoverManager } from '../controls/color-control';
 import {
 	ConfirmModal,
+	ExportConfigModal,
+	ImportConfigModal,
 	showUndoNotice,
 	type ConfirmModalDetail,
 	type ConfirmModalOptions,
+	type ImportConfigModalOutcome,
 } from '../modals';
 import type { SectionKey, SettingsController } from './editor';
 import { renderLegacySettings } from './sections';
@@ -287,6 +299,171 @@ export class MarkerSettingsController implements SettingsController {
 	dismissPresetUpdateNotice(): void {
 		this.plugin.settings.presetNoticeSignature = defaultPresetSignature();
 		void this.plugin.saveSettings();
+		this.rerender();
+	}
+
+	exportConfig(): void {
+		this.closeColorPopover();
+		const json = serializeConfig(this.plugin.settings.items);
+		const date = new Date().toISOString().slice(0, 10);
+		new ExportConfigModal(this.app, {
+			title: t('settings.exportTitle'),
+			description: t('settings.exportDesc'),
+			json,
+			filename: `marker-highlighter-config-${date}.json`,
+		}).open();
+	}
+
+	openImportConfig(): void {
+		this.closeColorPopover();
+		new ImportConfigModal(this.app, {
+			title: t('settings.importModalTitle'),
+			description: t('settings.importModalDesc'),
+			placeholder:
+				'{"format": "marker-highlighter-config", "version": 1, "customMarkers": [], "presets": []}',
+			onImport: (text) => this.prepareConfigImport(text),
+		}).open();
+	}
+
+	private configImportError(
+		reason: ConfigImportErrorReason,
+		version?: string
+	): string {
+		switch (reason) {
+			case 'json':
+				return t('settings.importInvalidJson');
+			case 'format':
+				return t('settings.importInvalidFormat');
+			case 'version':
+				return t('settings.importUnsupportedVersion', {
+					version: version || '?',
+					supported: String(CONFIG_VERSION),
+				});
+			case 'entries':
+				return t('settings.importInvalidEntry');
+		}
+	}
+
+	private prepareConfigImport(text: string): ImportConfigModalOutcome {
+		const parsed = parseConfigExport(text);
+		if (!parsed.ok) {
+			return {
+				error: this.configImportError(parsed.reason, parsed.version),
+			};
+		}
+		const plan = planConfigImport(this.plugin.settings.items, parsed.data);
+		if (!previewHasChanges(plan.preview)) {
+			return {
+				proceed: () => {
+					new Notice(t('settings.importNoChanges'));
+				},
+			};
+		}
+		return {
+			proceed: () => this.confirmConfigImport(plan.items, plan.preview),
+		};
+	}
+
+	private confirmConfigImport(
+		items: MarkerItem[],
+		preview: ConfigImportPreview
+	): void {
+		const separator = t('common.listSeparator');
+		const join = (values: string[]): string => values.join(separator);
+		const details: ConfirmModalDetail[] = [];
+		if (preview.added.length > 0) {
+			details.push({
+				label: t('settings.importPreviewAdded', {
+					count: preview.added.length,
+				}),
+				value: join(preview.added),
+			});
+		}
+		if (preview.overwritten.length > 0) {
+			details.push({
+				label: t('settings.importPreviewOverwritten', {
+					count: preview.overwritten.length,
+				}),
+				value: join(preview.overwritten),
+			});
+		}
+		if (preview.removed.length > 0) {
+			details.push({
+				label: t('settings.importPreviewRemoved', {
+					count: preview.removed.length,
+				}),
+				value: join(preview.removed),
+			});
+		}
+		if (preview.renamedMarkers.length > 0) {
+			details.push({
+				label: t('settings.importPreviewRenamed', {
+					count: preview.renamedMarkers.length,
+				}),
+				value: join(
+					preview.renamedMarkers.map((entry) =>
+						t('settings.importPreviewRenamedEntry', {
+							from: entry.from,
+							to: entry.to,
+						})
+					)
+				),
+			});
+		}
+		if (preview.droppedKeywords.length > 0) {
+			details.push({
+				label: t('settings.importPreviewDroppedKeywords', {
+					count: preview.droppedKeywords.length,
+				}),
+				value: join(
+					preview.droppedKeywords.map((entry) =>
+						t('settings.importPreviewKeywordEntry', {
+							marker: entry.marker,
+							keyword: entry.keyword,
+						})
+					)
+				),
+			});
+		}
+		if (preview.skippedMarkers.length > 0) {
+			details.push({
+				label: t('settings.importPreviewSkipped', {
+					count: preview.skippedMarkers.length,
+				}),
+				value: join(preview.skippedMarkers),
+			});
+		}
+		if (preview.orderChanged) {
+			details.push({
+				label: t('settings.importPreviewOrder'),
+				value: t('settings.importPreviewOrderChanged'),
+			});
+		}
+		this.confirm({
+			title: t('settings.importTitle'),
+			message: t('settings.importDesc'),
+			details,
+			confirmLabel: t('settings.importConfirmLabel'),
+			onConfirm: () => {
+				this.applyConfigImport(items);
+				new Notice(
+					t('settings.importDone', { count: items.length })
+				);
+			},
+		});
+	}
+
+	private applyConfigImport(items: MarkerItem[]): void {
+		this.cancelActiveDrag();
+		this.closeColorPopover();
+		this.editDrafts.clear();
+		this.pendingDraft = null;
+		this.presetsUnlocked = false;
+		this.plugin.settings.items = items.map((item) =>
+			this.cloneMarkerItem(item)
+		);
+		this.plugin.settings.presetNoticeSignature = defaultPresetSignature();
+		this.scheduleRefresh();
 		this.rerender();
 	}
 

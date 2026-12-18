@@ -42,7 +42,14 @@ describe('i18n', () => {
 		expect(translate('en', 'settings.addMarker')).toBe('Add Marker');
 		expect(translate('en', 'settings.resetDefaults')).toBe('Reset to Defaults');
 		expect(translate('en', 'settings.editPresets')).toBe('Edit Presets');
+		expect(translate('en', 'settings.exportConfig')).toBe('Export Config');
+		expect(translate('en', 'settings.importConfig')).toBe('Import Config');
+		expect(translate('en', 'settings.copyJson')).toBe('Copy JSON');
+		expect(translate('en', 'settings.downloadJson')).toBe('Download File');
+		expect(translate('en', 'settings.importFile')).toBe('Import File');
 		expect(translate('zh', 'settings.addMarker')).toBe('添加标记');
+		expect(translate('zh', 'settings.exportConfig')).toBe('导出配置');
+		expect(translate('zh', 'settings.importFile')).toBe('从文件导入');
 		expect(
 			translate('en', 'settings.deletedMarker', { name: 'Task' })
 		).toBe('Deleted marker “Task”.');

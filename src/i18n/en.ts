@@ -1,5 +1,6 @@
 export const en = {
 	'common.cancel': 'Cancel',
+	'common.close': 'Close',
 	'common.undo': 'Undo',
 	'common.listSeparator': ', ',
 
@@ -45,6 +46,52 @@ export const en = {
 	'settings.presetUpdateNotice':
 		'Built-in preset definitions were updated in this version. Apply them with Reset to Defaults; custom markers are kept.',
 	'settings.presetUpdateDismiss': 'Dismiss',
+
+	'settings.exportConfig': 'Export Config',
+	'settings.importConfig': 'Import Config',
+	'settings.exportTitle': 'Export configuration',
+	'settings.exportDesc':
+		'Copy or download this versioned JSON file, then import it on another device or vault.',
+	'settings.copyJson': 'Copy JSON',
+	'settings.downloadJson': 'Download File',
+	'settings.exportCopied': 'Exported configuration copied to clipboard.',
+	'settings.exportCopyFailed':
+		'Could not copy automatically. Select the text and copy it manually.',
+	'settings.exportDownloaded': 'Configuration file downloaded.',
+	'settings.exportFailed': 'Could not export the configuration file.',
+	'settings.importModalTitle': 'Import configuration',
+	'settings.importModalDesc':
+		'Paste exported JSON below, or choose a configuration file.',
+	'settings.importFile': 'Import File',
+	'settings.importEmpty':
+		'Paste the configuration JSON or choose a file first.',
+	'settings.importTitle': 'Import configuration?',
+	'settings.importConfirmLabel': 'Import',
+	'settings.importDesc':
+		'Importing replaces all current custom markers and built-in presets with the imported configuration. Review the changes below before confirming.',
+	'settings.importNoChanges':
+		'The imported configuration already matches the current markers; there are no changes to apply.',
+	'settings.importDone': 'Imported {count} markers.',
+	'settings.importReadError': 'Could not read the selected file.',
+	'settings.importInvalidJson': 'The configuration is not valid JSON.',
+	'settings.importInvalidFormat':
+		'This is not a Marker Highlighter configuration export.',
+	'settings.importUnsupportedVersion':
+		'Unsupported configuration version {version}. This plugin supports version {supported}.',
+	'settings.importInvalidEntry':
+		'The configuration contains invalid marker entries.',
+	'settings.importPreviewAdded': 'Added markers ({count})',
+	'settings.importPreviewOverwritten': 'Overwritten markers ({count})',
+	'settings.importPreviewRemoved': 'Removed markers ({count})',
+	'settings.importPreviewRenamed': 'Name conflicts resolved ({count})',
+	'settings.importPreviewRenamedEntry': '{from} → {to}',
+	'settings.importPreviewDroppedKeywords':
+		'Duplicate keywords removed ({count})',
+	'settings.importPreviewKeywordEntry': '{marker} · {keyword}',
+	'settings.importPreviewSkipped':
+		'Skipped markers with no keywords left ({count})',
+	'settings.importPreviewOrder': 'Marker order',
+	'settings.importPreviewOrderChanged': 'Updated to match the file',
 
 	'settings.dragReorderMarker': 'Drag to reorder marker',
 	'settings.dragToReorder': 'Drag to reorder',
@@ -201,6 +248,8 @@ export const en = {
 	'search.addAlias': 'new marker create',
 	'search.resetAlias': 'restore built-in presets default',
 	'search.unlockAlias': 'edit presets lock unlock',
+	'search.exportAlias': 'export configuration backup json',
+	'search.importAlias': 'import paste configuration restore json',
 } as const;
 
 export type MessageKey = keyof typeof en;

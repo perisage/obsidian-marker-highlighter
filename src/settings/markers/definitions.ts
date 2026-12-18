@@ -88,6 +88,10 @@ export function buildSettingDefinitions(
 			...both('settings.matchRule'),
 			...both('settings.leftIndicator'),
 			...both('search.styleAlias'),
+			...both('settings.exportConfig'),
+			...both('settings.importConfig'),
+			...both('search.exportAlias'),
+			...both('search.importAlias'),
 		],
 		render: (setting) => {
 			renderHeaderDefinition(controller, setting.settingEl);

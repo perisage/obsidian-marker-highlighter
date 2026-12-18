@@ -60,6 +60,8 @@ export interface SettingsController {
 	togglePresetUnlock(): void;
 	shouldShowPresetUpdateNotice(): boolean;
 	dismissPresetUpdateNotice(): void;
+	exportConfig(): void;
+	openImportConfig(): void;
 }
 
 export interface MarkerCardOptions {

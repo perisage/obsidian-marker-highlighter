@@ -40,9 +40,34 @@ export function renderHeaderContent(
 			},
 		});
 	}
+	renderConfigTools(controller, containerEl);
 	if (controller.shouldShowPresetUpdateNotice()) {
 		renderPresetUpdateNotice(controller, containerEl);
 	}
+}
+
+function renderConfigTools(
+	controller: SettingsController,
+	containerEl: HTMLElement
+): void {
+	const tools = containerEl.createDiv({ cls: 'cc-settings-tools' });
+	const exportBtn = tools.createEl('button', {
+		cls: 'cc-section-btn',
+		attr: { type: 'button', title: t('settings.exportTitle') },
+	});
+	const exportIcon = exportBtn.createSpan({ cls: 'cc-section-btn-icon' });
+	setIcon(exportIcon, 'upload');
+	exportBtn.createSpan({ text: t('settings.exportConfig') });
+	exportBtn.addEventListener('click', () => controller.exportConfig());
+
+	const importBtn = tools.createEl('button', {
+		cls: 'cc-section-btn',
+		attr: { type: 'button', title: t('settings.importModalTitle') },
+	});
+	const importIcon = importBtn.createSpan({ cls: 'cc-section-btn-icon' });
+	setIcon(importIcon, 'download');
+	importBtn.createSpan({ text: t('settings.importConfig') });
+	importBtn.addEventListener('click', () => controller.openImportConfig());
 }
 
 function renderPresetUpdateNotice(
