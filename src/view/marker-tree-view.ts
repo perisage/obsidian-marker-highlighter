@@ -1,41 +1,89 @@
-import { ItemView, Menu, setIcon, type WorkspaceLeaf } from 'obsidian';
+import {
+	ItemView,
+	MarkdownView,
+	Menu,
+	TFile,
+	setIcon,
+	type WorkspaceLeaf,
+} from 'obsidian';
 import { collectMarkersFromText } from '../core/collect';
 import { MARKER_TREE_ICON, VIEW_TYPE_MARKER_TREE } from '../core/constants';
 import {
-	groupMarkersByType,
-	mergeTypeOrder,
 	moveTypeKeyRelative,
 	moveTypeKeyToEdge,
 	reorderVisibleTypeKeys,
 } from '../core/grouping';
 import { dropIndexFromCenters } from '../core/order';
-import { buildInlineStyle, tagClasses } from '../core/style';
-import { MarkerTreeExpansionState } from '../core/ui-state';
 import {
-	filterMarkerTree,
-	normalizeTreeFilterQuery,
-} from '../core/tree-filter';
+	buildNoteTreeModel,
+	buildVaultTreeModel,
+} from '../core/tree-model';
+import type {
+	MarkerTreeViewModel,
+	TreeEmptyReason,
+	TreeItemModel,
+} from '../core/tree-model';
+import { normalizeTreeFilterQuery } from '../core/tree-filter';
+import {
+	MarkerTreeExpansionState,
+	MarkerTreeExpansionStore,
+} from '../core/ui-state';
+import {
+	collectVaultFacets,
+	filterVaultEntries,
+	totalVaultMarkers,
+} from '../core/vault-index';
+import type { VaultFacets } from '../core/vault-index';
 import { refreshLocale, t } from '../i18n';
 import type {
 	CompiledMatcher,
 	MarkerHighlighterSettings,
-	MarkerTreeItem,
 	MarkerTreeScan,
 } from '../core/types';
 import type MarkerHighlighterPlugin from '../main';
+import { MarkerTreeRenderer } from './marker-tree-renderer';
+import type { MarkerTreeRenderHandlers } from './marker-tree-renderer';
+import { VaultMarkerIndexer } from './vault-marker-indexer';
 
 type FocusKind = 'toggle' | 'more';
+type Scope = 'note' | 'vault';
+
+const VAULT_PAGE_FILES = 25;
+
+interface VaultFilterState {
+	typeKey: string;
+	/** null means all folders; otherwise a first-level folder path. */
+	folder: string | null;
+	tag: string;
+}
+
+interface VaultScanProgress {
+	done: number;
+	total: number;
+}
 
 export class MarkerTreeView extends ItemView {
 	plugin: MarkerHighlighterPlugin;
-	// Headings start collapsed and types start expanded; switching notes
-	// resets the expansion state while refreshes of the same note keep it.
-	private expansion = new MarkerTreeExpansionState();
-	// Filtered results expand headings by default; this state is temporary
-	// and discarded when the filter is cleared so normal expansion returns.
+	// Expansion for the current-note view is kept per file path so switching
+	// back to a note restores its root/heading/type collapse choices.
+	private noteExpansion = new MarkerTreeExpansionStore(false);
+	// Vault file groups default to expanded; filtered views use a temporary
+	// state so clearing filters returns to the user's vault expansion.
+	private vaultExpansion = new MarkerTreeExpansionState(true);
 	private filterExpansion = new MarkerTreeExpansionState(true);
+	private vaultFilterExpansion = new MarkerTreeExpansionState(true);
 	private filterQuery = '';
+	private vaultQuery = '';
+	private vaultFilter: VaultFilterState = {
+		typeKey: '',
+		folder: null,
+		tag: '',
+	};
+	private vaultPageLimit = VAULT_PAGE_FILES;
+	private treeScope: Scope = 'note';
+	private activeItemKey: string | null = null;
 	private _refreshTimer: number | null = null;
+	private _vaultRenderTimer: number | null = null;
 	private _pendingRefresh = false;
 	private _typeOrder: string[] = [];
 	private _typeVisibleKeys: string[] = [];
@@ -44,10 +92,33 @@ export class MarkerTreeView extends ItemView {
 	private _typeDragCancel: (() => void) | null = null;
 	private _statusEl: HTMLElement | null = null;
 	private _announceTimer: number | null = null;
+	private _lastScan: {
+		path: string;
+		text: string;
+		compiled: CompiledMatcher;
+		scan: MarkerTreeScan;
+	} | null = null;
+	private vaultScanning = false;
+	private vaultScanProgress: VaultScanProgress | null = null;
+	private vaultIndexer!: VaultMarkerIndexer;
+	private renderer!: MarkerTreeRenderer;
 	private modeButtons: {
 		heading: HTMLButtonElement;
 		type: HTMLButtonElement;
 	} | null = null;
+	private modeSwitchEl: HTMLElement | null = null;
+	private scopeButtons: {
+		note: HTMLButtonElement;
+		vault: HTMLButtonElement;
+	} | null = null;
+	private filterInput: HTMLInputElement | null = null;
+	private filterClearBtn: HTMLButtonElement | null = null;
+	private vaultFiltersEl: HTMLElement | null = null;
+	private vaultTypeSelect: HTMLSelectElement | null = null;
+	private vaultFolderSelect: HTMLSelectElement | null = null;
+	private vaultTagSelect: HTMLSelectElement | null = null;
+	private showMoreWrap: HTMLElement | null = null;
+	private showMoreBtn: HTMLButtonElement | null = null;
 	countEl!: HTMLElement;
 	listEl!: HTMLDivElement;
 
@@ -81,6 +152,7 @@ export class MarkerTreeView extends ItemView {
 		this.countEl = titleWrap.createSpan({ cls: 'marker-tree-count', text: '0' });
 
 		const modeSwitch = toolbar.createDiv({ cls: 'marker-tree-mode-switch' });
+		this.modeSwitchEl = modeSwitch;
 		const makeModeButton = (
 			mode: 'heading' | 'type',
 			iconName: string,
@@ -119,7 +191,37 @@ export class MarkerTreeView extends ItemView {
 			},
 		});
 		setIcon(refreshBtn, 'refresh-cw');
-		refreshBtn.addEventListener('click', () => this.refreshTree());
+		refreshBtn.addEventListener('click', () => {
+			if (this.treeScope === 'vault') {
+				this.vaultIndexer.refresh(true);
+				this.renderVaultFromCache();
+			} else {
+				this.refreshTree();
+			}
+		});
+
+		const scopeSwitch = this.contentEl.createDiv({
+			cls: 'marker-tree-scope-switch',
+		});
+		const makeScopeButton = (
+			scope: Scope,
+			label: string
+		): HTMLButtonElement => {
+			const btn = scopeSwitch.createEl('button', {
+				cls: 'marker-tree-scope-btn',
+				attr: {
+					type: 'button',
+					'aria-pressed': 'false',
+				},
+			});
+			btn.textContent = label;
+			btn.addEventListener('click', () => this.setScope(scope));
+			return btn;
+		};
+		this.scopeButtons = {
+			note: makeScopeButton('note', t('tree.scopeNote')),
+			vault: makeScopeButton('vault', t('tree.scopeVault')),
+		};
 
 		const filterBar = this.contentEl.createDiv({ cls: 'marker-tree-filter' });
 		const filterIcon = filterBar.createSpan({ cls: 'marker-tree-filter-icon' });
@@ -136,6 +238,7 @@ export class MarkerTreeView extends ItemView {
 			},
 		});
 		filterInput.value = this.filterQuery;
+		this.filterInput = filterInput;
 		const clearBtn = filterBar.createEl('button', {
 			cls: 'marker-tree-filter-clear',
 			attr: {
@@ -146,7 +249,20 @@ export class MarkerTreeView extends ItemView {
 		});
 		setIcon(clearBtn, 'x');
 		clearBtn.hidden = this.filterQuery.length === 0;
+		this.filterClearBtn = clearBtn;
 		const applyFilter = (): void => {
+			if (this.treeScope === 'vault') {
+				const wasActive = this.hasVaultFilters();
+				this.vaultQuery = filterInput.value;
+				clearBtn.hidden = this.vaultQuery.length === 0;
+				if (this.hasVaultFilters() !== wasActive) {
+					this.vaultFilterExpansion = new MarkerTreeExpansionState(true);
+				}
+				this.vaultPageLimit = VAULT_PAGE_FILES;
+				this.listEl.scrollTop = 0;
+				this.renderVaultFromCache();
+				return;
+			}
 			const wasActive = normalizeTreeFilterQuery(this.filterQuery) !== '';
 			this.filterQuery = filterInput.value;
 			const isActive = normalizeTreeFilterQuery(this.filterQuery) !== '';
@@ -171,10 +287,94 @@ export class MarkerTreeView extends ItemView {
 			filterInput.focus();
 		});
 
+		const vaultFilters = this.contentEl.createDiv({
+			cls: 'marker-tree-vault-filters',
+		});
+		vaultFilters.hidden = true;
+		this.vaultFiltersEl = vaultFilters;
+		const makeVaultSelect = (
+			ariaLabel: string
+		): HTMLSelectElement => {
+			return vaultFilters.createEl('select', {
+				cls: 'marker-tree-vault-select',
+				attr: { 'aria-label': ariaLabel },
+			});
+		};
+		this.vaultTypeSelect = makeVaultSelect(t('tree.filterTypeAria'));
+		this.vaultFolderSelect = makeVaultSelect(t('tree.filterFolderAria'));
+		this.vaultTagSelect = makeVaultSelect(t('tree.filterTagAria'));
+		this.vaultTypeSelect.addEventListener('change', () => {
+			this.setVaultFilterPatch({
+				typeKey: this.vaultTypeSelect?.value ?? '',
+			});
+		});
+		this.vaultFolderSelect.addEventListener('change', () => {
+			const value = this.vaultFolderSelect?.value ?? '';
+			this.setVaultFilterPatch({ folder: value === '' ? null : value });
+		});
+		this.vaultTagSelect.addEventListener('change', () => {
+			this.setVaultFilterPatch({ tag: this.vaultTagSelect?.value ?? '' });
+		});
+
 		this.listEl = this.contentEl.createDiv({ cls: 'marker-tree-list' });
+
+		const showMoreWrap = this.contentEl.createDiv({
+			cls: 'marker-tree-show-more-wrap',
+		});
+		showMoreWrap.hidden = true;
+		this.showMoreWrap = showMoreWrap;
+		const showMoreBtn = showMoreWrap.createEl('button', {
+			cls: 'marker-tree-show-more',
+			attr: { type: 'button' },
+		});
+		showMoreBtn.textContent = t('tree.showMore', { count: 0 });
+		this.showMoreBtn = showMoreBtn;
+		showMoreBtn.addEventListener('click', () => {
+			this.vaultPageLimit += VAULT_PAGE_FILES;
+			this.renderVaultFromCache();
+		});
+
 		this._statusEl = this.contentEl.createDiv({
 			cls: 'marker-tree-sr-status',
 			attr: { role: 'status', 'aria-live': 'polite' },
+		});
+
+		const handlers: MarkerTreeRenderHandlers = {
+			onToggleRoot: () => {
+				const expansion = this.activeNoteExpansion();
+				if (!expansion) return;
+				expansion.toggleRoot();
+				this.refreshTree();
+			},
+			onToggleHeading: (key) => {
+				const expansion = this.activeNoteExpansion();
+				if (!expansion) return;
+				expansion.toggleHeading(key);
+				this.refreshTree();
+			},
+			onToggleType: (key) => {
+				const expansion = this.activeNoteExpansion();
+				if (!expansion) return;
+				expansion.toggleType(key);
+				this.refreshTree();
+				this.focusTypeControl(key, 'toggle');
+			},
+			onToggleVaultFile: (path) => {
+				this.activeVaultExpansion().toggleHeading(path);
+				this.renderVaultFromCache();
+			},
+			onActivateItem: (item) => this.activateItem(item),
+			onAttachTypeDrag: (groupEl, handle, key) =>
+				this.attachTypeDrag(groupEl, handle, key),
+			onOpenTypeMenu: (trigger, key) => this.openTypeMenu(trigger, key),
+			onTypeRowKeydown: (event, key) =>
+				this.handleTypeRowKeydown(event, key),
+			isCurrentItem: (key) => key === this.activeItemKey,
+		};
+		this.renderer = new MarkerTreeRenderer(this.listEl, handlers);
+		this.vaultIndexer = new VaultMarkerIndexer(this.plugin, {
+			onProgress: (done, total, finished) =>
+				this.handleVaultProgress(done, total, finished),
 		});
 
 		this.registerEvent(
@@ -189,32 +389,129 @@ export class MarkerTreeView extends ItemView {
 		);
 		this.registerEvent(
 			this.app.workspace.on('editor-change', () => {
+				if (this.treeScope === 'vault') {
+					const file = this.plugin.getCurrentMarkdownView()?.file;
+					if (file) this.vaultIndexer.markDirty(file.path);
+				}
 				this.scheduleRefresh(250);
 			})
 		);
 		this.registerEvent(
 			this.app.vault.on('modify', (file) => {
+				if (!this.isMarkdownPath(file.path)) return;
+				this.vaultIndexer.markDirty(file.path);
+				if (this.treeScope === 'vault') {
+					this.scheduleRefresh(300);
+					return;
+				}
 				const view = this.plugin.getCurrentMarkdownView();
-				if (view && view.file === file) this.scheduleRefresh(200);
+				if (view && view.file && view.file.path === file.path) {
+					this.scheduleRefresh(200);
+				}
+			})
+		);
+		this.registerEvent(
+			this.app.vault.on('create', (file) => {
+				if (!this.isMarkdownPath(file.path)) return;
+				this.vaultIndexer.markDirty(file.path);
+				if (this.treeScope === 'vault') this.scheduleRefresh(300);
+			})
+		);
+		this.registerEvent(
+			this.app.vault.on('delete', (file) => {
+				if (!this.isMarkdownPath(file.path)) return;
+				this.vaultIndexer.removePath(file.path);
+				if (this.treeScope === 'vault') this.scheduleRefresh(50);
+			})
+		);
+		this.registerEvent(
+			this.app.vault.on('rename', (file, oldPath) => {
+				if (!this.isMarkdownPath(file.path) && !this.isMarkdownPath(oldPath)) {
+					return;
+				}
+				this.vaultIndexer.renamePath(oldPath, file.path);
+				if (this.treeScope === 'vault') this.scheduleRefresh(150);
 			})
 		);
 		this.registerEvent(
 			this.app.metadataCache.on('changed', (file) => {
+				if (!this.isMarkdownPath(file.path)) return;
+				this.vaultIndexer.markDirty(file.path);
+				if (this.treeScope === 'vault') {
+					this.scheduleRefresh(300);
+					return;
+				}
 				const view = this.plugin.getCurrentMarkdownView();
-				if (view && view.file === file) this.scheduleRefresh(250);
+				if (view && view.file && view.file.path === file.path) {
+					this.scheduleRefresh(250);
+				}
+			})
+		);
+		this.registerEvent(
+			this.app.metadataCache.on('resolved', () => {
+				if (this.treeScope !== 'vault') return;
+				this.vaultIndexer.markAllDirty();
+				this.scheduleRefresh(400);
 			})
 		);
 
+		this.syncScopeUi();
 		this.refreshTree();
 	}
 
 	async onClose(): Promise<void> {
 		if (this._refreshTimer) window.clearTimeout(this._refreshTimer);
 		this._refreshTimer = null;
+		if (this._vaultRenderTimer) window.clearTimeout(this._vaultRenderTimer);
+		this._vaultRenderTimer = null;
 		if (this._announceTimer) window.clearTimeout(this._announceTimer);
 		this._announceTimer = null;
 		this._typeDragCancel?.();
 		this._typeDragCancel = null;
+		this.vaultIndexer?.destroy();
+	}
+
+	private isMarkdownPath(path: string): boolean {
+		return (path || '').toLowerCase().endsWith('.md');
+	}
+
+	private activeNotePath(): string | null {
+		const view = this.plugin.getCurrentMarkdownView();
+		return view && view.file ? view.file.path : null;
+	}
+
+	private activeNoteExpansion(): MarkerTreeExpansionState | null {
+		if (normalizeTreeFilterQuery(this.filterQuery) !== '') {
+			return this.filterExpansion;
+		}
+		const path = this.activeNotePath();
+		return path ? this.noteExpansion.use(path) : null;
+	}
+
+	private activeVaultExpansion(): MarkerTreeExpansionState {
+		return this.hasVaultFilters()
+			? this.vaultFilterExpansion
+			: this.vaultExpansion;
+	}
+
+	private hasVaultFilters(): boolean {
+		return (
+			normalizeTreeFilterQuery(this.vaultQuery) !== '' ||
+			this.vaultFilter.typeKey !== '' ||
+			this.vaultFilter.folder !== null ||
+			this.vaultFilter.tag !== ''
+		);
+	}
+
+	private setVaultFilterPatch(patch: Partial<VaultFilterState>): void {
+		const wasActive = this.hasVaultFilters();
+		Object.assign(this.vaultFilter, patch);
+		if (this.hasVaultFilters() !== wasActive) {
+			this.vaultFilterExpansion = new MarkerTreeExpansionState(true);
+		}
+		this.vaultPageLimit = VAULT_PAGE_FILES;
+		this.listEl.scrollTop = 0;
+		this.renderVaultFromCache();
 	}
 
 	private scheduleRefresh(delay = 150): void {
@@ -230,12 +527,6 @@ export class MarkerTreeView extends ItemView {
 		return settings && settings.treeMode === 'type' ? 'type' : 'heading';
 	}
 
-	private activeExpansion(): MarkerTreeExpansionState {
-		return normalizeTreeFilterQuery(this.filterQuery)
-			? this.filterExpansion
-			: this.expansion;
-	}
-
 	private syncModeButtons(): void {
 		if (!this.modeButtons) return;
 		const mode = this.getGroupMode();
@@ -243,9 +534,34 @@ export class MarkerTreeView extends ItemView {
 			const btn = this.modeButtons[key];
 			if (!btn) continue;
 			const active = key === mode;
-			btn.toggleClass('is-active', active);
+			btn.classList.toggle('is-active', active);
 			btn.setAttribute('aria-pressed', String(active));
 		}
+	}
+
+	private syncScopeButtons(): void {
+		if (!this.scopeButtons) return;
+		for (const key of ['note', 'vault'] as const) {
+			const btn = this.scopeButtons[key];
+			const active = key === this.treeScope;
+			btn.classList.toggle('is-active', active);
+			btn.setAttribute('aria-pressed', String(active));
+		}
+	}
+
+	private syncScopeUi(): void {
+		if (!this.filterInput || !this.vaultFiltersEl) return;
+		const vault = this.treeScope === 'vault';
+		if (this.modeSwitchEl) this.modeSwitchEl.hidden = vault;
+		this.vaultFiltersEl.hidden = !vault;
+		if (!vault && this.showMoreWrap) this.showMoreWrap.hidden = true;
+		this.filterInput.placeholder = vault
+			? t('tree.vaultFilterPlaceholder')
+			: t('tree.filterPlaceholder');
+		const query = vault ? this.vaultQuery : this.filterQuery;
+		this.filterInput.value = query;
+		if (this.filterClearBtn) this.filterClearBtn.hidden = query.length === 0;
+		this.syncScopeButtons();
 	}
 
 	private setGroupMode(mode: 'heading' | 'type'): void {
@@ -257,6 +573,54 @@ export class MarkerTreeView extends ItemView {
 		this.refreshTree();
 	}
 
+	private setScope(scope: Scope): void {
+		if (this.treeScope === scope) return;
+		this.treeScope = scope;
+		this.activeItemKey = null;
+		this.renderer?.updateCurrentItem(null);
+		if (scope === 'note') {
+			this.vaultIndexer?.cancel();
+			this.vaultScanning = false;
+			this.vaultScanProgress = null;
+			if (this._vaultRenderTimer) {
+				window.clearTimeout(this._vaultRenderTimer);
+				this._vaultRenderTimer = null;
+			}
+		} else {
+			this.vaultPageLimit = VAULT_PAGE_FILES;
+		}
+		this.listEl.scrollTop = 0;
+		this.syncScopeUi();
+		this.refreshTree();
+	}
+
+	private handleVaultProgress(
+		done: number,
+		total: number,
+		finished: boolean
+	): void {
+		this.vaultScanning = !finished;
+		this.vaultScanProgress = finished ? null : { done, total };
+		if (finished) {
+			if (this._vaultRenderTimer) {
+				window.clearTimeout(this._vaultRenderTimer);
+				this._vaultRenderTimer = null;
+			}
+			// Zero-path finishes (everything cached) render from the caller;
+			// only a completed scan pass needs its own final render.
+			if (this.treeScope === 'vault' && total > 0) {
+				this.renderVaultFromCache();
+			}
+			return;
+		}
+		if (this.treeScope !== 'vault') return;
+		if (this._vaultRenderTimer) return;
+		this._vaultRenderTimer = window.setTimeout(() => {
+			this._vaultRenderTimer = null;
+			if (this.treeScope === 'vault') this.renderVaultFromCache();
+		}, 60);
+	}
+
 	refreshTree(): void {
 		if (!this.listEl) return;
 		// Rebuilding the list mid-drag would detach the dragged row; defer the
@@ -265,258 +629,356 @@ export class MarkerTreeView extends ItemView {
 			this._pendingRefresh = true;
 			return;
 		}
-		this.syncModeButtons();
-		this._typeVisibleKeys = [];
-		this._typeGroupsEl = null;
-		this._typeGroupEls.clear();
-
-		const view = this.plugin.getCurrentMarkdownView();
-		const file = view && view.file;
-		const path = file ? file.path : null;
-
-		if (this.expansion.syncPath(path)) {
-			this._typeOrder = [];
-			this.filterExpansion = new MarkerTreeExpansionState(true);
-		}
-
-		if (!view || !file) {
-			this.countEl.setText('0');
-			this.renderEmpty(t('tree.noActiveNote'), 'file-question');
+		if (this.treeScope === 'vault') {
+			const compiled = this.plugin.runtime
+				? this.plugin.runtime.compiled
+				: null;
+			if (!compiled || !compiled.entries.length) {
+				this.vaultIndexer.cancel();
+				this.vaultIndexer.clear();
+				this.vaultScanning = false;
+				this.vaultScanProgress = null;
+				if (this._vaultRenderTimer) {
+					window.clearTimeout(this._vaultRenderTimer);
+					this._vaultRenderTimer = null;
+				}
+				if (this.showMoreWrap) this.showMoreWrap.hidden = true;
+				this.countEl.setText('0');
+				this.renderer.render(null, {
+					message: t('tree.noMarkersEnabled'),
+					icon: MARKER_TREE_ICON,
+				});
+				return;
+			}
+			void this.vaultIndexer.ensureIndexed();
+			this.renderVaultFromCache();
 			return;
 		}
+		this.syncModeButtons();
+		this.renderNoteTree();
+	}
 
+	private renderNoteTree(): void {
+		const view = this.plugin.getCurrentMarkdownView();
+		const file = view && view.file;
+		if (!view || !file) {
+			this._lastScan = null;
+			this._typeVisibleKeys = [];
+			this.countEl.setText('0');
+			this.renderer.render(null, {
+				message: t('tree.noActiveNote'),
+				icon: 'file-question',
+			});
+			return;
+		}
 		const compiled: CompiledMatcher | null = this.plugin.runtime
 			? this.plugin.runtime.compiled
 			: null;
 		if (!compiled || !compiled.entries || compiled.entries.length === 0) {
+			this._lastScan = null;
+			this._typeVisibleKeys = [];
 			this.countEl.setText('0');
-			this.renderEmpty(t('tree.noMarkersEnabled'), MARKER_TREE_ICON);
+			this.renderer.render(null, {
+				message: t('tree.noMarkersEnabled'),
+				icon: MARKER_TREE_ICON,
+			});
 			return;
 		}
-
 		const text =
 			typeof view.getViewData === 'function'
 				? view.getViewData()
 				: view.editor
 					? view.editor.getValue()
 					: '';
-		const source: MarkerTreeScan = collectMarkersFromText(text, compiled);
-		const filterActive = normalizeTreeFilterQuery(this.filterQuery) !== '';
-		const tree: MarkerTreeScan = filterMarkerTree(
-			source,
-			this.filterQuery
-		);
-		this.countEl.setText(
-			filterActive ? `${tree.total}/${source.total}` : String(tree.total)
-		);
+		let scan: MarkerTreeScan;
+		if (
+			this._lastScan &&
+			this._lastScan.path === file.path &&
+			this._lastScan.compiled === compiled &&
+			this._lastScan.text === text
+		) {
+			scan = this._lastScan.scan;
+		} else {
+			scan = collectMarkersFromText(text, compiled);
+			this._lastScan = { path: file.path, text, compiled, scan };
+		}
+		const model = buildNoteTreeModel({
+			path: file.path,
+			basename: file.basename,
+			source: scan,
+			filterQuery: this.filterQuery,
+			mode: this.getGroupMode(),
+			compiled,
+			savedTypeOrder: this.plugin.settings
+				? this.plugin.settings.treeTypeOrder
+				: [],
+			expansion: this.noteExpansion.use(file.path),
+			filterExpansion: this.filterExpansion,
+		});
+		this.applyNoteModel(model);
+	}
 
-		if (source.total === 0) {
-			this.renderEmpty(t('tree.noMarkersInNote'), MARKER_TREE_ICON);
+	private applyNoteModel(model: MarkerTreeViewModel): void {
+		this.countEl.setText(model.countText);
+		if (model.typeVisibleKeys) {
+			this._typeVisibleKeys = model.typeVisibleKeys.slice();
+		} else if (!model.root) {
+			this._typeVisibleKeys = [];
+		}
+		if (model.typeOrder) this._typeOrder = model.typeOrder.slice();
+		const empty = model.emptyReason
+			? this.emptyDisplay(model.emptyReason)
+			: null;
+		this.renderer.render(model, empty);
+		this._typeGroupEls = this.renderer.getTypeGroupEls();
+		this._typeGroupsEl = this.renderer.getTypeGroupsContainer();
+	}
+
+	private renderVaultFromCache(): void {
+		if (!this.listEl || this.treeScope !== 'vault') return;
+		const compiled: CompiledMatcher | null = this.plugin.runtime
+			? this.plugin.runtime.compiled
+			: null;
+		if (!compiled || !compiled.entries || compiled.entries.length === 0) {
+			this.countEl.setText('0');
+			if (this.showMoreWrap) this.showMoreWrap.hidden = true;
+			this.renderer.render(null, {
+				message: t('tree.noMarkersEnabled'),
+				icon: MARKER_TREE_ICON,
+			});
 			return;
 		}
-		if (tree.total === 0) {
-			this.renderEmpty(t('tree.filterNoMatches'), 'search-x');
-			return;
+		const entries = this.vaultIndexer.getEntries();
+		const facets = collectVaultFacets(entries, compiled);
+		this.syncVaultFilters(facets);
+		const result = filterVaultEntries(entries, {
+			query: this.vaultQuery,
+			typeKey: this.vaultFilter.typeKey,
+			folder: this.vaultFilter.folder,
+			tag: this.vaultFilter.tag,
+		});
+		const filterActive = this.hasVaultFilters();
+		const allTotal = totalVaultMarkers(entries);
+		const indexedFileCount = this.vaultIndexer.vaultFileCount;
+		const hasVaultFiles =
+			entries.length > 0 ||
+			(indexedFileCount >= 0
+				? indexedFileCount > 0
+				: this.app.vault.getMarkdownFiles().length > 0);
+		const model = buildVaultTreeModel({
+			result,
+			allTotal,
+			filterActive,
+			scanning: this.vaultScanning,
+			hasVaultFiles,
+			expansion: this.activeVaultExpansion(),
+			pageLimit: this.vaultPageLimit,
+		});
+		if (this.vaultScanning && this.vaultScanProgress) {
+			this.countEl.setText(
+				t('tree.scanning', {
+					done: this.vaultScanProgress.done,
+					total: this.vaultScanProgress.total,
+				})
+			);
+		} else {
+			this.countEl.setText(model.countText);
 		}
-
-		this.listEl.empty();
-		const expansion = this.activeExpansion();
-		const root = this.listEl.createDiv({
-			cls: 'marker-tree-node marker-tree-root-node',
-		});
-
-		const rootRow = root.createDiv({ cls: 'marker-tree-row marker-tree-root-row' });
-		const rootChevron = rootRow.createSpan({ cls: 'marker-tree-chevron' });
-		setIcon(rootChevron, 'chevron-right');
-		if (expansion.rootExpanded) rootChevron.addClass('is-expanded');
-		const fileIcon = rootRow.createSpan({ cls: 'marker-tree-file-icon' });
-		setIcon(fileIcon, 'file-text');
-		rootRow.createSpan({
-			cls: 'marker-tree-root-label',
-			text: file.basename,
-			attr: { title: file.path },
-		});
-		rootRow.createSpan({ cls: 'marker-tree-badge', text: String(tree.total) });
-		rootRow.addEventListener('click', () => {
-			expansion.toggleRoot();
-			this.refreshTree();
-		});
-
-		if (!expansion.rootExpanded) return;
-
-		const groupsEl = root.createDiv({ cls: 'marker-tree-children' });
-
-		if (this.getGroupMode() === 'type') {
-			this.renderTypeMode(groupsEl, tree, compiled);
-			return;
-		}
+		const empty = model.emptyReason
+			? this.emptyDisplay(model.emptyReason)
+			: null;
+		this.renderer.render(model, empty);
 		this._typeVisibleKeys = [];
-
-		for (const group of tree.groups) {
-			const groupEl = groupsEl.createDiv({
-				cls: 'marker-tree-node marker-tree-heading-group',
-			});
-			const expanded = expansion.isHeadingExpanded(group.key);
-
-			const headingRow = groupEl.createDiv({
-				cls: 'marker-tree-row marker-tree-heading-row',
-			});
-			const chevron = headingRow.createSpan({ cls: 'marker-tree-chevron' });
-			setIcon(chevron, 'chevron-right');
-			if (expanded) chevron.addClass('is-expanded');
-
-			if (group.level > 0) {
-				headingRow.createSpan({
-					cls: 'marker-tree-heading-level',
-					text: `H${group.level}`,
-				});
-			}
-			const headingText =
-				group.level > 0
-					? group.text || t('tree.untitledHeading')
-					: t('tree.noHeading');
-			headingRow.createSpan({
-				cls: 'marker-tree-heading-text',
-				text: headingText,
-				attr: { title: headingText },
-			});
-			headingRow.createSpan({
-				cls: 'marker-tree-badge',
-				text: String(group.items.length),
-			});
-			headingRow.addEventListener('click', () => {
-				expansion.toggleHeading(group.key);
-				this.refreshTree();
-			});
-
-			if (!expanded) continue;
-
-			const itemsEl = groupEl.createDiv({
-				cls: 'marker-tree-children marker-tree-items',
-			});
-			for (const item of group.items) {
-				itemsEl.appendChild(this.createMarkerRow(item));
-			}
+		this._typeGroupEls = this.renderer.getTypeGroupEls();
+		this._typeGroupsEl = null;
+		const remaining = Math.max(
+			0,
+			result.files.length - this.vaultPageLimit
+		);
+		if (this.showMoreWrap && this.showMoreBtn) {
+			this.showMoreWrap.hidden = remaining <= 0;
+			this.showMoreBtn.textContent = t('tree.showMore', { count: remaining });
 		}
 	}
 
-	private renderTypeMode(
-		groupsEl: HTMLElement,
-		tree: MarkerTreeScan,
-		compiled: CompiledMatcher
-	): void {
-		const expansion = this.activeExpansion();
-		const savedOrder = this.plugin.settings
-			? this.plugin.settings.treeTypeOrder
-			: [];
-		const typeGroups = groupMarkersByType(tree, compiled, savedOrder);
-		const visibleKeys = typeGroups.map((group) => group.key);
-		this._typeOrder = mergeTypeOrder(savedOrder, visibleKeys);
-		this._typeVisibleKeys = visibleKeys;
-		this._typeGroupsEl = groupsEl;
-		this._typeGroupEls.clear();
-
-		for (const group of typeGroups) {
-			const expanded = expansion.isTypeExpanded(group.key);
-			const groupEl = groupsEl.createDiv({
-				cls: 'marker-tree-node marker-tree-type-group',
-			});
-			groupEl.dataset.typeKey = group.key;
-			this._typeGroupEls.set(group.key, groupEl);
-			const row = groupEl.createDiv({
-				cls: 'marker-tree-row marker-tree-type-row',
-			});
-			row.dataset.typeKey = group.key;
-
-			const entryItem = group.entry.item;
-			const rawKeyword =
-				String(entryItem.name || group.key).trim() || group.key;
-			// Type rows are group headers, not marker items: tint the row with
-			// the marker color and use an accent bar plus a bold label.
-			row.setAttribute('style', buildInlineStyle(entryItem));
-
-			const toggle = row.createEl('button', {
-				cls: 'marker-tree-type-toggle',
-				attr: {
-					type: 'button',
-					'aria-expanded': String(expanded),
-					'aria-label': t('tree.countAria', {
-						name: rawKeyword,
-						count: group.items.length,
-					}),
-					title: expanded ? t('tree.collapse') : t('tree.expand'),
-				},
-			});
-			const chevron = toggle.createSpan({ cls: 'marker-tree-chevron' });
-			setIcon(chevron, 'chevron-right');
-			if (expanded) chevron.addClass('is-expanded');
-			toggle.createSpan({ cls: 'marker-tree-type-swatch' });
-			toggle.createSpan({
-				cls: 'marker-tree-type-label',
-				text: rawKeyword,
-				attr: { title: rawKeyword },
-			});
-			toggle.createSpan({
-				cls: 'marker-tree-badge',
-				text: String(group.items.length),
-			});
-			toggle.addEventListener('click', (event) => {
-				event.stopPropagation();
-				expansion.toggleType(group.key);
-				const scrollTop = this.listEl.scrollTop;
-				this.refreshTree();
-				this.listEl.scrollTop = scrollTop;
-				this.focusTypeControl(group.key, 'toggle');
-			});
-
-			const handle = row.createSpan({
-				cls: 'marker-tree-drag-handle',
-				attr: {
-					'aria-hidden': 'true',
-					title: t('tree.dragToReorder'),
-				},
-			});
-			setIcon(handle, 'grip-vertical');
-			this.attachTypeDrag(groupEl, handle, group.key);
-
-			const more = row.createEl('button', {
-				cls: 'marker-tree-type-more',
-				attr: {
-					type: 'button',
-					'aria-label': t('tree.reorderAria', { name: rawKeyword }),
-					'aria-haspopup': 'menu',
-					title: t('tree.reorderOptions'),
-				},
-			});
-			setIcon(more, 'more-vertical');
-			more.addEventListener('click', (event) => {
-				event.preventDefault();
-				event.stopPropagation();
-				this.openTypeMenu(more, group.key);
-			});
-
-			row.addEventListener('keydown', (event) => {
-				if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-					return;
-				}
-				if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-				event.preventDefault();
-				event.stopPropagation();
-				this.moveVisibleTypeKey(
-					group.key,
-					event.key === 'ArrowUp' ? -1 : 1,
-					'toggle'
-				);
-			});
-
-			if (!expanded) continue;
-			const itemsEl = groupEl.createDiv({
-				cls: 'marker-tree-children marker-tree-items',
-			});
-			for (const item of group.items) {
-				itemsEl.appendChild(this.createMarkerRow(item));
+	private syncVaultFilters(facets: VaultFacets): void {
+		if (
+			this.vaultFilter.typeKey &&
+			!facets.types.some((entry) => entry.key === this.vaultFilter.typeKey)
+		) {
+			this.vaultFilter.typeKey = '';
+		}
+		// While scanning, keep selections whose facet has not been discovered
+		// yet; they are validated again once the scan pass finishes.
+		if (!this.vaultScanning) {
+			if (
+				this.vaultFilter.folder !== null &&
+				!facets.folders.includes(this.vaultFilter.folder)
+			) {
+				this.vaultFilter.folder = null;
+			}
+			if (this.vaultFilter.tag && !facets.tags.includes(this.vaultFilter.tag)) {
+				this.vaultFilter.tag = '';
 			}
 		}
+		const showType = facets.types.length > 0;
+		const showFolder =
+			facets.folders.length > 0 || this.vaultFilter.folder !== null;
+		const showTag =
+			facets.tags.length > 0 || this.vaultFilter.tag !== '';
+		if (this.vaultTypeSelect) this.vaultTypeSelect.hidden = !showType;
+		if (this.vaultFolderSelect) this.vaultFolderSelect.hidden = !showFolder;
+		if (this.vaultTagSelect) this.vaultTagSelect.hidden = !showTag;
+		if (this.vaultTypeSelect) {
+			this.updateSelectOptions(
+				this.vaultTypeSelect,
+				[
+					{ value: '', label: t('tree.allTypes') },
+					...facets.types.map((entry) => ({
+						value: entry.key,
+						label: entry.name,
+					})),
+				],
+				this.vaultFilter.typeKey
+			);
+		}
+		if (this.vaultFolderSelect) {
+			const folderOptions: { value: string; label: string }[] = [
+				{ value: '', label: t('tree.allFolders') },
+				...facets.folders.map((folder) => ({
+					value: folder,
+					label: folder,
+				})),
+			];
+			const selectedFolder = this.vaultFilter.folder;
+			if (
+				selectedFolder &&
+				!facets.folders.includes(selectedFolder) &&
+				!folderOptions.some((option) => option.value === selectedFolder)
+			) {
+				folderOptions.push({
+					value: selectedFolder,
+					label: selectedFolder,
+				});
+			}
+			this.updateSelectOptions(
+				this.vaultFolderSelect,
+				folderOptions,
+				selectedFolder ?? ''
+			);
+		}
+		if (this.vaultTagSelect) {
+			const tagOptions: { value: string; label: string }[] = [
+				{ value: '', label: t('tree.allTags') },
+				...facets.tags.map((tag) => ({
+					value: tag,
+					label: `#${tag}`,
+				})),
+			];
+			const selectedTag = this.vaultFilter.tag;
+			if (selectedTag && !facets.tags.includes(selectedTag)) {
+				tagOptions.push({ value: selectedTag, label: `#${selectedTag}` });
+			}
+			this.updateSelectOptions(
+				this.vaultTagSelect,
+				tagOptions,
+				selectedTag
+			);
+		}
+	}
+
+	private updateSelectOptions(
+		select: HTMLSelectElement,
+		options: { value: string; label: string }[],
+		selectedValue: string
+	): void {
+		const signature = options
+			.map((option) => `${option.value}\u0001${option.label}`)
+			.join('\u0002');
+		if (select.dataset.optionsSig !== signature) {
+			while (select.firstChild) select.firstChild.remove();
+			for (const option of options) {
+				select.createEl('option', {
+					value: option.value,
+					text: option.label,
+				});
+			}
+			select.dataset.optionsSig = signature;
+		}
+		if (select.value !== selectedValue) select.value = selectedValue;
+	}
+
+	private emptyDisplay(reason: TreeEmptyReason): {
+		message: string;
+		icon: string;
+	} {
+		switch (reason) {
+			case 'noMarkersInNote':
+				return { message: t('tree.noMarkersInNote'), icon: MARKER_TREE_ICON };
+			case 'filterNoMatches':
+				return { message: t('tree.filterNoMatches'), icon: 'search-x' };
+			case 'vaultEmpty':
+				return { message: t('tree.vaultEmpty'), icon: 'file-question' };
+			case 'noMarkersInVault':
+				return { message: t('tree.noMarkersInVault'), icon: MARKER_TREE_ICON };
+		}
+	}
+
+	private activateItem(model: TreeItemModel): void {
+		this.activeItemKey = model.key;
+		this.renderer.updateCurrentItem(model.key);
+		if (model.path) {
+			void this.openMarkerInFile(model.path, model.item.line, model.item.ch);
+			return;
+		}
+		const view = this.plugin.getCurrentMarkdownView();
+		if (view) this.plugin.revealInEditor(view, model.item.line, model.item.ch);
+	}
+
+	private async openMarkerInFile(
+		path: string,
+		line: number,
+		ch: number
+	): Promise<void> {
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) return;
+		try {
+			let leaf: WorkspaceLeaf | null = null;
+			for (const candidate of this.app.workspace.getLeavesOfType('markdown')) {
+				const view = candidate.view;
+				if (view instanceof MarkdownView && view.file?.path === path) {
+					leaf = candidate;
+					break;
+				}
+			}
+			if (leaf) {
+				await this.app.workspace.revealLeaf(leaf);
+			} else {
+				leaf = this.app.workspace.getLeaf(false);
+				await leaf.openFile(file);
+			}
+			const view =
+				leaf && leaf.view instanceof MarkdownView
+					? leaf.view
+					: this.app.workspace.getActiveViewOfType(MarkdownView);
+			if (view) this.plugin.revealInEditor(view, line, ch);
+		} catch (error) {
+			console.error('Marker Highlighter: failed to open marker location', error);
+		}
+	}
+
+	private handleTypeRowKeydown(event: KeyboardEvent, key: string): void {
+		if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+			return;
+		}
+		if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+		event.preventDefault();
+		event.stopPropagation();
+		this.moveVisibleTypeKey(
+			key,
+			event.key === 'ArrowUp' ? -1 : 1,
+			'toggle'
+		);
 	}
 
 	private moveVisibleTypeKey(
@@ -983,48 +1445,5 @@ export class MarkerTreeView extends ItemView {
 		if (!this._pendingRefresh) return;
 		this._pendingRefresh = false;
 		this.refreshTree();
-	}
-
-	private createMarkerRow(item: MarkerTreeItem): HTMLElement {
-		const row = createDiv();
-		row.className = 'marker-tree-row marker-tree-item-row';
-		row.setAttribute('role', 'button');
-		row.tabIndex = 0;
-		row.title = item.fullLine || `${item.matched} ${item.rest}`.trim();
-
-		const keyword = createSpan();
-		keyword.className = `${tagClasses(item.entry.item)} marker-tree-keyword`;
-		keyword.setAttribute('style', buildInlineStyle(item.entry.item));
-		// Show the configured keyword that matched so each badge reflects the
-		// keyword variant while the marker's style stays shared.
-		keyword.textContent = item.entry.core || item.matched;
-		row.appendChild(keyword);
-
-		const content = createSpan();
-		content.className = 'marker-tree-content';
-		content.textContent = item.summary || '';
-		if (item.summary) content.title = item.rest || item.summary;
-		row.appendChild(content);
-
-		const jump = () => {
-			const view = this.plugin.getCurrentMarkdownView();
-			if (view) this.plugin.revealInEditor(view, item.line, item.ch);
-		};
-		row.addEventListener('click', jump);
-		row.addEventListener('keydown', (event) => {
-			if (event.key === 'Enter' || event.key === ' ') {
-				event.preventDefault();
-				jump();
-			}
-		});
-		return row;
-	}
-
-	private renderEmpty(message: string, iconName: string): void {
-		this.listEl.empty();
-		const empty = this.listEl.createDiv({ cls: 'marker-tree-empty' });
-		const icon = empty.createDiv({ cls: 'marker-tree-empty-icon' });
-		setIcon(icon, iconName);
-		empty.createSpan({ text: message });
 	}
 }

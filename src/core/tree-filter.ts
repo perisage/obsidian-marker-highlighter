@@ -11,6 +11,7 @@ export function normalizeTreeFilterQuery(
 	return (query || '').trim().toLowerCase();
 }
 
+/** Whether one marker item matches an already-normalized filter needle. */
 function matchesMarkerFilter(item: MarkerTreeItem, needle: string): boolean {
 	const entry = item.entry;
 	const fields = [
@@ -22,6 +23,19 @@ function matchesMarkerFilter(item: MarkerTreeItem, needle: string): boolean {
 	return fields.some(
 		(field) => (field || '').toLowerCase().includes(needle)
 	);
+}
+
+/**
+ * Whether one marker item matches a filter query by marker type name or any
+ * keyword (case-insensitive substring). Shared by the note Marker Tree and
+ * the vault-wide filter so both search the same fields.
+ */
+export function markerItemMatchesQuery(
+	item: MarkerTreeItem,
+	query: string | null | undefined
+): boolean {
+	const needle = normalizeTreeFilterQuery(query);
+	return !needle || matchesMarkerFilter(item, needle);
 }
 
 /**

@@ -1532,6 +1532,7 @@ body.cc-marker-dragging .cc-settings .cc-section-body .cc-setting-card * {
     color: var(--text-on-accent, #fff);
     font-size: 10px;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     flex: 0 0 auto;
 }
 
@@ -2054,6 +2055,151 @@ body.cc-marker-dragging .cc-settings .cc-section-body .cc-setting-card * {
         width: 28px;
         height: 28px;
     }
+
+    .marker-tree-scope-btn {
+        min-height: 34px;
+    }
+
+    .marker-tree-vault-select {
+        height: 30px;
+    }
+
+    .marker-tree-show-more {
+        min-height: 36px;
+    }
+}
+
+.marker-tree-mode-switch[hidden],
+.marker-tree-vault-filters[hidden],
+.marker-tree-vault-select[hidden],
+.marker-tree-show-more-wrap[hidden] {
+    display: none;
+}
+
+.marker-tree-scope-switch {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+    margin: 6px 10px 0;
+    padding: 2px;
+    border-radius: 6px;
+    background-color: var(--background-modifier-hover);
+}
+
+.marker-tree-scope-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 24px;
+    margin: 0;
+    padding: 2px 8px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.marker-tree-scope-btn:hover {
+    color: var(--text-normal);
+}
+
+.marker-tree-scope-btn.is-active {
+    background-color: var(--background-primary);
+    color: var(--text-normal);
+    box-shadow: var(--shadow-s, 0 1px 2px rgba(0, 0, 0, 0.15));
+}
+
+.marker-tree-scope-btn:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 1px;
+}
+
+.marker-tree-vault-filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 0 10px 8px;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.marker-tree-vault-select {
+    box-sizing: border-box;
+    flex: 1 1 88px;
+    min-width: 0;
+    height: 24px;
+    margin: 0;
+    padding: 0 4px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background-color: var(--background-modifier-form-field, var(--background-secondary));
+    color: var(--text-normal);
+    font-size: var(--font-ui-smaller);
+    box-shadow: none;
+}
+
+.marker-tree-vault-select:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 1px;
+}
+
+.marker-tree-vault-row {
+    gap: 6px;
+}
+
+.marker-tree-vault-folder {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-faint);
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.marker-tree-item-row.is-current {
+    background-color: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+    box-shadow: inset 2px 0 0 var(--interactive-accent);
+}
+
+.marker-tree-item-row.is-current .marker-tree-content {
+    color: var(--text-normal);
+}
+
+.marker-tree-show-more-wrap {
+    display: flex;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: 6px 10px 10px;
+}
+
+.marker-tree-show-more {
+    width: 100%;
+    min-height: 28px;
+    margin: 0;
+    padding: 4px 10px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background-color: var(--background-secondary);
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+    box-shadow: none;
+    cursor: pointer;
+}
+
+.marker-tree-show-more:hover {
+    background-color: var(--background-modifier-hover);
+    color: var(--text-normal);
+}
+
+.marker-tree-show-more:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 1px;
 }
 
 .marker-tree-sr-status {

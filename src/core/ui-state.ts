@@ -74,6 +74,40 @@ export class MarkerTreeExpansionState {
 	}
 }
 
+/**
+ * Per-note Marker Tree expansion states kept for the lifetime of the view.
+ * Switching back to a note restores its previous root/heading/type
+ * collapse choices; unseen notes start from the default state.
+ */
+export class MarkerTreeExpansionStore {
+	private states = new Map<string, MarkerTreeExpansionState>();
+	private readonly headingsExpandedByDefault: boolean;
+
+	constructor(headingsExpandedByDefault = false) {
+		this.headingsExpandedByDefault = headingsExpandedByDefault;
+	}
+
+	use(path: string | null | undefined): MarkerTreeExpansionState {
+		if (!path) {
+			return new MarkerTreeExpansionState(
+				this.headingsExpandedByDefault
+			);
+		}
+		let state = this.states.get(path);
+		if (!state) {
+			state = new MarkerTreeExpansionState(
+				this.headingsExpandedByDefault
+			);
+			this.states.set(path, state);
+		}
+		return state;
+	}
+
+	has(path: string): boolean {
+		return this.states.has(path);
+	}
+}
+
 interface ContainsNode {
 	contains(node: Node): boolean;
 }

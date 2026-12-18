@@ -247,7 +247,11 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		try {
 			const editor = view && view.editor;
 			if (!editor) return;
-			const pos = { line, ch };
+			const lineCount = editor.lineCount();
+			const safeLine = Math.max(0, Math.min(line, Math.max(0, lineCount - 1)));
+			const lineText = editor.getLine(safeLine) ?? '';
+			const safeCh = Math.max(0, Math.min(ch, lineText.length));
+			const pos = { line: safeLine, ch: safeCh };
 			editor.setCursor(pos);
 			editor.scrollIntoView({ from: pos, to: pos }, true);
 			editor.focus();

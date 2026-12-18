@@ -66,6 +66,20 @@ describe('i18n', () => {
 		expect(translate('en', 'menu.insertMarker')).toBe('Insert marker…');
 		expect(translate('zh', 'command.insertMarker')).toBe('插入标记…');
 		expect(translate('zh', 'command.confirmWrap')).toBe('包装');
+		expect(translate('en', 'tree.title')).toBe('Marker Tree');
+		expect(translate('en', 'tree.allTypes')).toBe('All Types');
+		expect(translate('en', 'tree.allFolders')).toBe('All Folders');
+		expect(translate('en', 'tree.allTags')).toBe('All Tags');
+		expect(translate('en', 'tree.scopeNote')).toBe('Note');
+		expect(translate('en', 'tree.scopeVault')).toBe('Vault');
+		expect(translate('zh', 'tree.scopeNote')).toBe('当前笔记');
+		expect(translate('zh', 'tree.scopeVault')).toBe('全库');
+		expect(
+			translate('en', 'tree.scanning', { done: 3, total: 9 })
+		).toBe('Scanning 3/9');
+		expect(
+			translate('zh', 'tree.showMore', { count: 5 })
+		).toBe('显示更多（5）');
 		expect(
 			translate('en', 'settings.deletedMarker', { name: 'Task' })
 		).toBe('Deleted marker “Task”.');

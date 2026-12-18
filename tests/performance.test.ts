@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { collectMarkersFromText } from '../src/core/collect';
+import { buildMatcher } from '../src/core/keyword';
+import { buildNoteTreeModel, buildVaultTreeModel } from '../src/core/tree-model';
+import { MarkerTreeExpansionState } from '../src/core/ui-state';
+import { filterVaultEntries } from '../src/core/vault-index';
+import type { VaultMarkerEntry } from '../src/core/vault-index';
+
+const compiled = buildMatcher({
+	items: [
+		{
+			name: 'TASK',
+			keywords: ['TODO:'],
+			color: '#fff3a3',
+			borderColor: '#9a8a3c',
+			borderWidth: 0,
+			style: 'rounded',
+			radius: 4,
+			scope: 'keyword',
+			matchMode: 'word',
+			caseSensitive: false,
+			indicator: 'none',
+			matchRegions: [],
+			enabled: true,
+			preset: true,
+			ignoredKeywordWarnings: [],
+		},
+	],
+});
+
+function longNote(): string {
+	const lines: string[] = [];
+	for (let section = 0; section < 200; section++) {
+		lines.push(`# Section ${section}`);
+		for (let row = 0; row < 25; row++) {
+			lines.push(
+				row === 10 ? `TODO: follow up item ${section}` : `Body text ${row}`
+			);
+		}
+	}
+	return lines.join('\n');
+}
+
+describe('performance baselines', () => {
+	it('handles a 5000+ line note with hundreds of markers', () => {
+		const text = longNote();
+		const started = performance.now();
+		const source = collectMarkersFromText(text, compiled);
+		const expansion = new MarkerTreeExpansionState();
+		for (const group of source.groups) expansion.toggleHeading(group.key);
+		const model = buildNoteTreeModel({
+			path: 'long.md',
+			basename: 'long',
+			source,
+			filterQuery: '',
+			mode: 'heading',
+			compiled,
+			savedTypeOrder: [],
+			expansion,
+			filterExpansion: new MarkerTreeExpansionState(true),
+		});
+		const elapsed = performance.now() - started;
+		expect(source.total).toBe(200);
+		expect(model.groups).toHaveLength(200);
+		expect(model.groups.every((group) => group.items.length === 1)).toBe(true);
+		// Generous bound: local runtime is a small fraction of this.
+		expect(elapsed).toBeLessThan(2000);
+	});
+
+	it('filters and paginates a 300-note vault quickly', () => {
+		const entries: VaultMarkerEntry[] = [];
+		const text = 'TODO: alpha item\nFIXME: beta item';
+		for (let index = 0; index < 300; index++) {
+			entries.push({
+				path: `notes/folder-${index % 10}/note-${index}.md`,
+				compiled,
+				scan: collectMarkersFromText(text, compiled),
+				tags: [index % 2 === 0 ? 'even' : 'odd'],
+			});
+		}
+		const started = performance.now();
+		const result = filterVaultEntries(entries, {
+			query: 'todo',
+			folder: 'notes',
+			tag: 'even',
+		});
+		const model = buildVaultTreeModel({
+			result,
+			allTotal: 600,
+			filterActive: true,
+			scanning: false,
+			hasVaultFiles: true,
+			expansion: new MarkerTreeExpansionState(true),
+			pageLimit: 25,
+		});
+		const elapsed = performance.now() - started;
+		expect(result.fileCount).toBe(150);
+		expect(result.total).toBe(150);
+		expect(model.groups).toHaveLength(25);
+		expect(elapsed).toBeLessThan(1000);
+	});
+});

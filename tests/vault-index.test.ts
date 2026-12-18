@@ -1,0 +1,296 @@
+import { describe, expect, it } from 'vitest';
+import { collectMarkersFromText } from '../src/core/collect';
+import { markerTypeKey } from '../src/core/grouping';
+import { buildMatcher } from '../src/core/keyword';
+import {
+	VaultScanCache,
+	basenameOfPath,
+	collectVaultFacets,
+	filterVaultEntries,
+	folderOfPath,
+	normalizeVaultTag,
+	normalizeVaultTags,
+	planVaultRescan,
+	topLevelFolderOfPath,
+	totalVaultMarkers,
+} from '../src/core/vault-index';
+import type { VaultMarkerEntry } from '../src/core/vault-index';
+import type { CompiledMatcher } from '../src/core/types';
+
+function makeCompiled(extra: Record<string, unknown> = {}): CompiledMatcher {
+	return buildMatcher({
+		items: [
+			{
+				name: 'TASK',
+				keywords: ['TODO:'],
+				color: '#fff3a3',
+				borderColor: '#9a8a3c',
+				borderWidth: 0,
+				style: 'rounded',
+				radius: 4,
+				scope: 'keyword',
+				matchMode: 'word',
+				caseSensitive: false,
+				indicator: 'none',
+				matchRegions: [],
+				enabled: true,
+				preset: true,
+				ignoredKeywordWarnings: [],
+				...extra,
+			},
+			{
+				name: 'FIXME',
+				keywords: ['FIXME:'],
+				color: '#f5b8c4',
+				borderColor: '#8c3b4d',
+				borderWidth: 0,
+				style: 'rounded',
+				radius: 4,
+				scope: 'keyword',
+				matchMode: 'word',
+				caseSensitive: false,
+				indicator: 'none',
+				matchRegions: [],
+				enabled: true,
+				preset: true,
+				ignoredKeywordWarnings: [],
+				...extra,
+			},
+		],
+	});
+}
+
+function entry(
+	path: string,
+	text: string,
+	compiled: CompiledMatcher,
+	tags: string[] = []
+): VaultMarkerEntry {
+	return {
+		path,
+		compiled,
+		scan: collectMarkersFromText(text, compiled),
+		tags: normalizeVaultTags(tags),
+	};
+}
+
+describe('vault path and tag helpers', () => {
+	it('splits folders and basenames', () => {
+		expect(folderOfPath('note.md')).toBe('');
+		expect(folderOfPath('a/b/note.md')).toBe('a/b');
+		expect(basenameOfPath('a/b/note.md')).toBe('note.md');
+		expect(basenameOfPath('note.md')).toBe('note.md');
+	});
+
+	it('collapses nested folders to their first-level folder', () => {
+		expect(topLevelFolderOfPath('note.md')).toBe('');
+		expect(topLevelFolderOfPath('projects/a.md')).toBe('projects');
+		expect(topLevelFolderOfPath('projects/sub/deep/b.md')).toBe('projects');
+	});
+
+	it('normalizes tags without # and deduplicates', () => {
+		expect(normalizeVaultTag('#Project/Alpha')).toBe('project/alpha');
+		expect(normalizeVaultTag('  #tag ')).toBe('tag');
+		expect(normalizeVaultTag('')).toBe('');
+		expect(normalizeVaultTags(['#b', 'a', '#B', ''])).toEqual(['a', 'b']);
+	});
+});
+
+describe('vault marker filtering', () => {
+	const compiled = makeCompiled();
+	const entries = [
+		entry('root.md', 'TODO: root item', compiled, ['#inbox']),
+		entry('projects/a.md', 'TODO: alpha\nFIXME: beta', compiled, [
+			'#project/alpha',
+		]),
+		entry('projects/sub/b.md', 'TODO: nested deep work', compiled, [
+			'#project/alpha',
+		]),
+		entry('other/c.md', 'NOTE no marker', compiled, ['#other']),
+	];
+
+	it('filters by marker type using normalized marker names', () => {
+		const result = filterVaultEntries(entries, {
+			typeKey: markerTypeKey(entries[1]!.scan.groups[0]!.items[1]!.entry.item),
+		});
+		expect(result.files.map((file) => file.path)).toEqual(['projects/a.md']);
+		expect(result.total).toBe(1);
+		expect(result.files[0]?.items[0]?.matched).toBe('FIXME:');
+	});
+
+	it('filters by folder including descendants', () => {
+		const projects = filterVaultEntries(entries, { folder: 'projects' });
+		expect(projects.files.map((file) => file.path)).toEqual([
+			'projects/a.md',
+			'projects/sub/b.md',
+		]);
+		expect(projects.total).toBe(3);
+		const sub = filterVaultEntries(entries, { folder: 'projects/sub' });
+		expect(sub.files.map((file) => file.path)).toEqual([
+			'projects/sub/b.md',
+		]);
+		const emptyFolder = filterVaultEntries(entries, { folder: '' });
+		expect(emptyFolder.fileCount).toBe(3);
+		const all = filterVaultEntries(entries, { folder: null });
+		expect(all.fileCount).toBe(3);
+	});
+
+	it('filters by normalized tag', () => {
+		const result = filterVaultEntries(entries, { tag: '#PROJECT/ALPHA' });
+		expect(result.files.map((file) => file.path)).toEqual([
+			'projects/a.md',
+			'projects/sub/b.md',
+		]);
+		expect(result.total).toBe(3);
+	});
+
+	it('searches marker fields and file path case-insensitively', () => {
+		const fixme = filterVaultEntries(entries, { query: 'fixme' });
+		expect(fixme.files.map((file) => file.path)).toEqual(['projects/a.md']);
+		const summary = filterVaultEntries(entries, { query: 'NESTED DEEP' });
+		expect(summary.files.map((file) => file.path)).toEqual([
+			'projects/sub/b.md',
+		]);
+		const pathMatch = filterVaultEntries(entries, { query: 'projects/sub' });
+		expect(pathMatch.files.map((file) => file.path)).toEqual([
+			'projects/sub/b.md',
+		]);
+		// A path match keeps every marker in that file.
+		const rootPath = filterVaultEntries(entries, { query: 'root.md' });
+		expect(rootPath.total).toBe(1);
+	});
+
+	it('combines criteria with AND and drops files without matches', () => {
+		const result = filterVaultEntries(entries, {
+			folder: 'projects',
+			tag: 'project/alpha',
+			query: 'todo',
+		});
+		expect(result.files.map((file) => file.path)).toEqual([
+			'projects/a.md',
+			'projects/sub/b.md',
+		]);
+		expect(result.total).toBe(2);
+		const none = filterVaultEntries(entries, {
+			folder: 'other',
+			query: 'todo',
+		});
+		expect(none.total).toBe(0);
+		expect(none.fileCount).toBe(0);
+		expect(none.files).toEqual([]);
+	});
+
+	it('keeps document order inside files and sorts files by path', () => {
+		const result = filterVaultEntries(
+			[entries[1]!, entries[0]!],
+			{ query: 'todo' }
+		);
+		expect(result.files.map((file) => file.path)).toEqual([
+			'projects/a.md',
+			'root.md',
+		]);
+		expect(result.files[0]?.items.map((item) => item.matched)).toEqual([
+			'TODO:',
+		]);
+	});
+
+	it('respects the shared region rules from collectMarkersFromText', () => {
+		const text = [
+			'---',
+			'tags: [docs]',
+			'title: TODO: frontmatter ignored',
+			'---',
+			'```js',
+			'// TODO: inside code block',
+			'```',
+			'<!-- TODO: comment ignored -->',
+			'Visible TODO: kept',
+		].join('\n');
+		const defaultEntry = entry('note.md', text, compiled);
+		expect(defaultEntry.scan.total).toBe(1);
+		expect(defaultEntry.scan.groups[0]?.items[0]?.summary).toBe('kept');
+
+		const optedIn = makeCompiled({ matchRegions: ['codeBlock'] });
+		const optedEntry = entry('note.md', text, optedIn);
+		expect(optedEntry.scan.total).toBe(2);
+	});
+});
+
+describe('vault facets and totals', () => {
+	const compiled = makeCompiled();
+	const entries = [
+		entry('root.md', 'TODO: a', compiled, ['#inbox', '#project']),
+		entry('projects/a.md', 'FIXME: b', compiled, ['#project/alpha']),
+		entry('projects/b.md', 'TODO: c', compiled, []),
+	];
+
+	it('collects marker types, top-level folders and tags from marker notes', () => {
+		const facets = collectVaultFacets(
+			[
+				...entries,
+				entry('projects/sub/deep.md', 'TODO: deep', compiled, [
+					'#deep/nested',
+				]),
+				entry('empty/no-markers.md', 'plain text', compiled, ['#ignored']),
+			],
+			compiled
+		);
+		expect(facets.types.map((type) => type.key)).toEqual(['FIXME', 'TASK']);
+		expect(facets.folders).toEqual(['projects']);
+		expect(facets.tags).toEqual([
+			'deep/nested',
+			'inbox',
+			'project',
+			'project/alpha',
+		]);
+	});
+
+	it('counts all markers across entries', () => {
+		expect(totalVaultMarkers(entries)).toBe(3);
+		expect(totalVaultMarkers([])).toBe(0);
+	});
+});
+
+describe('vault scan cache and rescan planning', () => {
+	it('plans missing, dirty, matcher-changed and removed paths', () => {
+		const compiled = makeCompiled();
+		const otherCompiled = makeCompiled();
+		const cache = new VaultScanCache();
+		cache.set(entry('keep.md', 'TODO: keep', compiled));
+		cache.set(entry('dirty.md', 'TODO: dirty', compiled));
+		cache.set(entry('stale.md', 'TODO: stale', otherCompiled));
+		cache.set(entry('gone.md', 'TODO: gone', compiled));
+
+		const plan = planVaultRescan(
+			cache,
+			['keep.md', 'dirty.md', 'stale.md', 'new.md'],
+			['dirty.md'],
+			compiled
+		);
+		expect(plan.scanPaths).toEqual(['dirty.md', 'stale.md', 'new.md']);
+		expect(plan.removePaths).toEqual(['gone.md']);
+	});
+
+	it('scans everything when the matcher instance changes', () => {
+		const first = makeCompiled();
+		const second = makeCompiled();
+		const cache = new VaultScanCache();
+		cache.set(entry('a.md', 'TODO: a', first));
+		const plan = planVaultRescan(cache, ['a.md'], [], second);
+		expect(plan.scanPaths).toEqual(['a.md']);
+		expect(plan.removePaths).toEqual([]);
+	});
+
+	it('removes cached entries on delete and returns sorted entries', () => {
+		const compiled = makeCompiled();
+		const cache = new VaultScanCache();
+		cache.set(entry('b.md', 'TODO: b', compiled));
+		cache.set(entry('a.md', 'TODO: a', compiled));
+		expect(cache.sortedEntries().map((e) => e.path)).toEqual(['a.md', 'b.md']);
+		cache.remove('b.md');
+		expect(cache.has('b.md')).toBe(false);
+		expect(cache.size).toBe(1);
+		cache.clear();
+		expect(cache.values()).toEqual([]);
+	});
+});
