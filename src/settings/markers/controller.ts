@@ -302,7 +302,7 @@ export class MarkerSettingsController implements SettingsController {
 
 	dismissPresetUpdateNotice(): void {
 		this.plugin.settings.presetNoticeSignature = defaultPresetSignature();
-		void this.plugin.saveSettings();
+		this.plugin.scheduleSettingsSave();
 		this.rerender();
 	}
 
@@ -483,5 +483,8 @@ export class MarkerSettingsController implements SettingsController {
 		// Closing the settings tab discards unsaved edits and drafts.
 		this.editDrafts.clear();
 		this.pendingDraft = null;
+		void this.plugin.flushSettingsSave().catch((error) => {
+			console.error('Marker Highlighter: failed to save settings on close', error);
+		});
 	}
 }

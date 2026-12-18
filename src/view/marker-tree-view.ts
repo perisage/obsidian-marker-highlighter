@@ -545,7 +545,7 @@ export class MarkerTreeView extends ItemView {
 		const next = mode === 'type' ? 'type' : 'heading';
 		if (this.plugin.settings.treeMode !== next) {
 			this.plugin.settings.treeMode = next;
-			void this.plugin.saveSettings();
+			this.plugin.scheduleSettingsSave();
 		}
 		this.refreshTree();
 	}
@@ -1095,7 +1095,7 @@ export class MarkerTreeView extends ItemView {
 			return false;
 		}
 		this._typeOrder = nextOrder;
-		void this.plugin.setMarkerTreeTypeOrder(nextOrder);
+		this.plugin.setMarkerTreeTypeOrder(nextOrder);
 
 		const visibleSet = new Set(this._typeVisibleKeys);
 		const nextVisible = nextOrder.filter((key) => visibleSet.has(key));

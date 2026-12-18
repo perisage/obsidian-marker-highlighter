@@ -90,6 +90,11 @@
 - 在已有 `TODO:` 关键字行上执行插入 / 包装时实时预览、源码模式高亮立即更新，撤销恢复原样
 - 右键菜单与命令弹窗在窄屏 / 移动端可正常滚动、点击与输入；中英文界面文案同步切换
 
+## 设置保存与刷新粒度
+- 在设置页保存标记编辑、切换只读开关、重置或导入配置后，编辑区、阅读模式与 Marker Tree 高亮即时刷新；快速连续修改多次后关闭设置页，重开 Obsidian 或重载插件设置仍完整保留
+- 修改设置后立即关闭设置页或退出 Obsidian，最新设置已写入 `data.json`（可观察文件修改时间）；未修改任何设置直接关闭设置页不产生额外写入
+- 在 Marker Tree 切换标题 / 类型分组、拖动或键盘 / 菜单调整类型顺序时只更新侧边栏，不重建 matcher、不重绘编辑区与阅读模式高亮；快速连续移动只落盘最终顺序
+
 ## 导入 / 导出
 - 工具栏 `Export Config` 使用向上箭头图标、`Import Config` 使用向下箭头图标
 - 点击 `Export Config` 打开弹窗，显示带 `format`、`version`、`exportedAt`、`customMarkers`、`presets` 的 JSON；`Copy JSON` 提示已复制并关闭，`Download File` 下载 `marker-highlighter-config-YYYY-MM-DD.json`

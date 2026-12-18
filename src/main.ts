@@ -1,5 +1,6 @@
 import { MarkdownView, Plugin, type WorkspaceLeaf } from 'obsidian';
 import { MARKER_TREE_ICON, VIEW_TYPE_MARKER_TREE } from './core/constants';
+import { DebouncedSaver } from './core/debounced-save';
 import { buildMatcher } from './core/keyword';
 import { ensureUniqueMarkerNames } from './core/markers';
 import {
@@ -37,9 +38,13 @@ export default class MarkerHighlighterPlugin extends Plugin {
 	private _treeReady = false;
 	private _hadTreeLeaf = false;
 	private _refreshTimer: number | null = null;
+	private settingsSaver!: DebouncedSaver;
 
 	async onload(): Promise<void> {
 		refreshLocale();
+		this.settingsSaver = new DebouncedSaver(() =>
+			this.saveData(this.settings)
+		);
 		await this.loadSettings();
 
 		this.runtime = { compiled: buildMatcher(this.settings) };
@@ -56,6 +61,18 @@ export default class MarkerHighlighterPlugin extends Plugin {
 				if (leaf && leaf.view instanceof MarkdownView) {
 					this.lastMarkdownView = leaf.view;
 				}
+			})
+		);
+		this.registerEvent(
+			this.app.workspace.on('quit', (tasks) => {
+				tasks.addPromise(
+					this.flushSettingsSave().catch((error) => {
+						console.error(
+							'Marker Highlighter: failed to save settings before quit',
+							error
+						);
+					})
+				);
 			})
 		);
 
@@ -90,12 +107,12 @@ export default class MarkerHighlighterPlugin extends Plugin {
 					this._hadTreeLeaf = true;
 					if (this.settings.treeDismissed) {
 						this.settings.treeDismissed = false;
-						void this.saveSettings();
+						this.scheduleSettingsSave();
 					}
 				} else if (this._hadTreeLeaf) {
 					this._hadTreeLeaf = false;
 					this.settings.treeDismissed = true;
-					void this.saveSettings();
+					this.scheduleSettingsSave();
 				}
 			})
 		);
@@ -106,7 +123,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 				this.app.workspace.getLeavesOfType(VIEW_TYPE_MARKER_TREE).length > 0;
 			if (this._hadTreeLeaf && this.settings.treeDismissed) {
 				this.settings.treeDismissed = false;
-				void this.saveSettings();
+				this.scheduleSettingsSave();
 			}
 			void this.ensureMarkerTreeOpen();
 		});
@@ -168,18 +185,22 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		};
 
 		if (schemaNeedsPersist || namesChanged || orderChanged || noticeChanged) {
-			await this.saveSettings();
+			await this.flushSettingsSave(true);
 		}
 	}
 
-	async saveSettings(): Promise<void> {
-		await this.saveData(this.settings);
+	scheduleSettingsSave(): void {
+		this.settingsSaver.schedule();
+	}
+
+	flushSettingsSave(force = false): Promise<void> {
+		return this.settingsSaver.flush(force);
 	}
 
 	// Reorder types for "Group by marker type". Visible types are stored in the
 	// dragged order; previously saved but currently absent types keep their
 	// relative order after them so they do not jump back to alphabetical order.
-	async setMarkerTreeTypeOrder(order: string[]): Promise<void> {
+	setMarkerTreeTypeOrder(order: string[]): void {
 		const next: string[] = [];
 		const seen = new Set<string>();
 		const add = (key: unknown) => {
@@ -190,7 +211,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		for (const key of Array.isArray(order) ? order : []) add(key);
 		for (const key of this.settings.treeTypeOrder) add(key);
 		this.settings.treeTypeOrder = next;
-		return this.saveSettings();
+		this.scheduleSettingsSave();
 	}
 
 	/* ---- Marker Tree sidebar ---- */
@@ -215,7 +236,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		this._hadTreeLeaf = Boolean(leaf);
 		if (this.settings.treeDismissed) {
 			this.settings.treeDismissed = false;
-			await this.saveSettings();
+			this.scheduleSettingsSave();
 		}
 	}
 
@@ -277,6 +298,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 	 * - re-render reading views
 	 */
 	scheduleRefresh(): void {
+		this.scheduleSettingsSave();
 		if (this._refreshTimer) window.clearTimeout(this._refreshTimer);
 		this._refreshTimer = window.setTimeout(() => {
 			this._refreshTimer = null;
@@ -300,7 +322,6 @@ export default class MarkerHighlighterPlugin extends Plugin {
 				}
 			}
 		});
-		await this.saveSettings();
 		this.app.workspace.iterateAllLeaves((leaf) => {
 			const view = leaf.view;
 			if (view instanceof MarkdownView && view.getMode() === 'preview') {
@@ -311,7 +332,13 @@ export default class MarkerHighlighterPlugin extends Plugin {
 
 	onunload(): void {
 		this._treeReady = false;
-		if (this._refreshTimer) window.clearTimeout(this._refreshTimer);
+		if (this._refreshTimer) {
+			window.clearTimeout(this._refreshTimer);
+			this._refreshTimer = null;
+		}
+		void this.flushSettingsSave().catch((error) => {
+			console.error('Marker Highlighter: failed to save settings on unload', error);
+		});
 		this.vaultIndexes?.dispose();
 	}
 }
