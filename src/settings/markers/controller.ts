@@ -58,6 +58,9 @@ export class MarkerSettingsController implements SettingsController {
 	private readonly requestUpdate: (() => void) | null;
 	private settingsRoot: HTMLElement | null = null;
 	private cancelActiveDragFn: (() => void) | null = null;
+	private focusTimer: number | null = null;
+	private focusWindow: Window | null = null;
+	private pageDisposers: Array<() => void> = [];
 
 	constructor(options: ControllerOptions) {
 		this.app = options.app;
@@ -104,9 +107,51 @@ export class MarkerSettingsController implements SettingsController {
 		this.cancelActiveDragFn = cancel;
 	}
 
+	get hasActiveDrag(): boolean {
+		return this.cancelActiveDragFn !== null;
+	}
+
 	private cancelActiveDrag(): void {
 		this.cancelActiveDragFn?.();
 		this.cancelActiveDragFn = null;
+	}
+
+	/** Register a resource owned by the currently rendered settings page. */
+	addPageDisposer(dispose: () => void): void {
+		this.pageDisposers.push(dispose);
+		// A drag in progress belongs to the page that registered its disposer.
+		if (this.cancelActiveDragFn === null) {
+			this.cancelActiveDragFn = dispose;
+		}
+	}
+
+	private clearFocusTimer(): void {
+		if (this.focusTimer !== null) {
+			(this.focusWindow ?? window).clearTimeout(this.focusTimer);
+			this.focusTimer = null;
+		}
+		this.focusWindow = null;
+	}
+
+	/**
+	 * Release listeners, timers and transient UI owned by the rendered
+	 * settings page. Called before a full rerender and when the tab closes.
+	 */
+	dispose(): void {
+		this.clearFocusTimer();
+		this.cancelActiveDrag();
+		this.closeColorPopover();
+		const disposers = this.pageDisposers;
+		this.pageDisposers = [];
+		for (const dispose of disposers) {
+			try {
+				dispose();
+			} catch (error) {
+				console.error('Marker Highlighter: failed to dispose settings page', error);
+			}
+		}
+		this.cancelActiveDrag();
+		this.settingsRoot = null;
 	}
 
 	clearPresetDrafts(): void {
@@ -117,8 +162,7 @@ export class MarkerSettingsController implements SettingsController {
 
 	/** Renders the full page imperatively (Obsidian < 1.13 fallback). */
 	renderLegacy(root: HTMLElement): void {
-		this.cancelActiveDrag();
-		this.closeColorPopover();
+		this.dispose();
 		this.settingsRoot = root;
 		renderLegacySettings(this, root);
 	}
@@ -128,8 +172,9 @@ export class MarkerSettingsController implements SettingsController {
 	}
 
 	rerender(focusSelector?: string): void {
-		this.cancelActiveDrag();
-		this.closeColorPopover();
+		const previousRoot = this.settingsRoot;
+		this.dispose();
+		this.settingsRoot = previousRoot;
 		if (this.requestUpdate) {
 			this.requestUpdate();
 			if (focusSelector) this.scheduleFocus(focusSelector);
@@ -141,8 +186,13 @@ export class MarkerSettingsController implements SettingsController {
 
 	/** Waits for Obsidian to render the rebuilt definitions before focusing. */
 	private scheduleFocus(selector: string, attempt = 0): void {
-		window.setTimeout(
+		this.clearFocusTimer();
+		const win = this.root().ownerDocument.defaultView ?? window;
+		this.focusWindow = win;
+		this.focusTimer = win.setTimeout(
 			() => {
+				this.focusTimer = null;
+				this.focusWindow = null;
 				if (this.revealAndFocusCard(selector)) return;
 				if (attempt < 5) this.scheduleFocus(selector, attempt + 1);
 			},
@@ -476,10 +526,8 @@ export class MarkerSettingsController implements SettingsController {
 	}
 
 	hide(): void {
-		this.cancelActiveDrag();
-		this.closeColorPopover();
+		this.dispose();
 		this.presetsUnlocked = false;
-		this.settingsRoot = null;
 		// Closing the settings tab discards unsaved edits and drafts.
 		this.editDrafts.clear();
 		this.pendingDraft = null;

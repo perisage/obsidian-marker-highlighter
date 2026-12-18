@@ -1,6 +1,10 @@
 import { COLOR_PALETTE } from '../../core/constants';
 import { isValidHex } from '../../core/style';
-import { isInsidePopover, shouldDismissPopover } from '../../core/ui-state';
+import {
+	collectPopoverListenDocuments,
+	isInsidePopover,
+	shouldDismissPopover,
+} from '../../core/ui-state';
 import { t } from '../../i18n';
 
 interface ColorPopoverHandle {
@@ -87,9 +91,13 @@ export class ColorPopoverManager {
 		// Registered synchronously: the pointerdown/mousedown that opened the
 		// popover has already finished dispatching, so it cannot re-close the
 		// panel, and there is no timer gap during which interactions could
-		// slip through unobserved.
-		const listenTargets: EventTarget[] = [document];
-		if (settingsRoot) listenTargets.push(settingsRoot);
+		// slip through unobserved. Listen on the anchor's own document (which
+		// may belong to a popout window) rather than the global `document`.
+		const listenTargets: EventTarget[] = collectPopoverListenDocuments(
+			anchor,
+			settingsRoot
+		);
+		if (listenTargets.length === 0) listenTargets.push(anchor.ownerDocument);
 		const outsideEvents = [
 			'pointerdown',
 			'mousedown',

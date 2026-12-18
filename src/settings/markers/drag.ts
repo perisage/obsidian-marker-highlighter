@@ -34,6 +34,8 @@ export function attachCustomMarkerDrag(
 		const draggedWrapper = wrapperFor(card);
 		const container = draggedWrapper.parentElement;
 		if (!container) return;
+		const doc = card.ownerDocument;
+		const win = doc.defaultView ?? window;
 		deps.setCancel(null);
 
 		const allCards = Array.from(
@@ -123,7 +125,7 @@ export function attachCustomMarkerDrag(
 		const startDragging = (): void => {
 			const containerRect = container.getBoundingClientRect();
 			container.addClass('is-reordering', 'cc-marker-drop-container');
-			document.body.classList.add('cc-marker-dragging');
+			doc.body.classList.add('cc-marker-dragging');
 
 			placeholder = createDiv({ cls: 'cc-card-drag-placeholder' });
 			placeholder.style.height = `${initialRect.height}px`;
@@ -189,15 +191,15 @@ export function attachCustomMarkerDrag(
 			if (finished) return;
 			finished = true;
 			if (usePointerCapture) {
-				window.removeEventListener('pointermove', onPointerMove, true);
-				window.removeEventListener('pointerup', onPointerUp, true);
-				window.removeEventListener('pointercancel', onPointerCancel, true);
+				win.removeEventListener('pointermove', onPointerMove, true);
+				win.removeEventListener('pointerup', onPointerUp, true);
+				win.removeEventListener('pointercancel', onPointerCancel, true);
 			} else {
-				window.removeEventListener('mousemove', onMouseMove, true);
-				window.removeEventListener('mouseup', onMouseUp, true);
+				win.removeEventListener('mousemove', onMouseMove, true);
+				win.removeEventListener('mouseup', onMouseUp, true);
 			}
-			window.removeEventListener('keydown', onKeyDown, true);
-			window.removeEventListener('blur', onBlur);
+			win.removeEventListener('keydown', onKeyDown, true);
+			win.removeEventListener('blur', onBlur);
 			deps.setCancel(null);
 			if (pointerId !== null) {
 				try {
@@ -211,7 +213,7 @@ export function attachCustomMarkerDrag(
 			placeholder?.remove();
 			placeholder = null;
 			container.removeClass('is-reordering', 'cc-marker-drop-container');
-			document.body.classList.remove('cc-marker-dragging');
+			doc.body.classList.remove('cc-marker-dragging');
 			card.removeClass('is-floating');
 			if (originalCardStyle === null) {
 				card.removeAttribute('style');
@@ -274,15 +276,15 @@ export function attachCustomMarkerDrag(
 
 		deps.setCancel(() => finish(false));
 		if (usePointerCapture) {
-			window.addEventListener('pointermove', onPointerMove, true);
-			window.addEventListener('pointerup', onPointerUp, true);
-			window.addEventListener('pointercancel', onPointerCancel, true);
+			win.addEventListener('pointermove', onPointerMove, true);
+			win.addEventListener('pointerup', onPointerUp, true);
+			win.addEventListener('pointercancel', onPointerCancel, true);
 		} else {
-			window.addEventListener('mousemove', onMouseMove, true);
-			window.addEventListener('mouseup', onMouseUp, true);
+			win.addEventListener('mousemove', onMouseMove, true);
+			win.addEventListener('mouseup', onMouseUp, true);
 		}
-		window.addEventListener('keydown', onKeyDown, true);
-		window.addEventListener('blur', onBlur);
+		win.addEventListener('keydown', onKeyDown, true);
+		win.addEventListener('blur', onBlur);
 	};
 
 	// Never let the browser start its own native drag from the handle.

@@ -58,6 +58,9 @@ export interface SettingsController {
 	showUndoNotice(message: string, undo: () => void): void;
 	confirm(options: ConfirmModalOptions): void;
 	setDragCancel(cancel: (() => void) | null): void;
+	readonly hasActiveDrag: boolean;
+	/** Register a resource owned by the current settings page. */
+	addPageDisposer(dispose: () => void): void;
 	handleAddMarker(): void;
 	confirmResetPresets(): void;
 	togglePresetUnlock(): void;
@@ -133,6 +136,10 @@ export function renderMarkerCard(
 			},
 		});
 		setIcon(dragHandle, 'grip-vertical');
+		const clearDragCancel = () => {
+			if (controller.hasActiveDrag) controller.setDragCancel(null);
+		};
+		controller.addPageDisposer(clearDragCancel);
 		attachCustomMarkerDrag(card, dragHandle, {
 			root: () => controller.root(),
 			items: () => controller.plugin.settings.items,
@@ -689,6 +696,7 @@ export function renderMarkerCard(
 			working.radius = clampRadius(value, defaultRadiusFor(working.style));
 		},
 	});
+	controller.addPageDisposer(() => radiusStepper.dispose());
 
 	const syncRadiusState = () => {
 		const supported = supportsCustomRadius(working.style);
@@ -770,6 +778,7 @@ export function renderMarkerCard(
 			working.borderWidth = clampBorderWidth(value);
 		},
 	});
+	controller.addPageDisposer(() => widthStepper.dispose());
 	widthInput.addEventListener('input', () => {
 		controller.closeColorPopover();
 		working.borderWidth = clampBorderWidth(widthInput.value);

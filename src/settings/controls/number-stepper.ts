@@ -12,6 +12,7 @@ export interface NumberStepperOptions {
 export interface NumberStepperController {
 	sync(): void;
 	setDisabled(value: boolean): void;
+	dispose(): void;
 }
 
 // Compact vertical up/down stepper placed inside a .cc-number-group.
@@ -25,30 +26,44 @@ export function buildNumberStepper(
 	const stepper = groupEl.createDiv({ cls: 'cc-number-stepper' });
 
 	let disabled = false;
+	let disposed = false;
 	let holdDelay: number | null = null;
 	let holdInterval: number | null = null;
 	let activePointerId: number | null = null;
 	let activeBtn: HTMLButtonElement | null = null;
+	// The document/window that owns the element currently holding the pointer.
+	// Listeners and timers are registered and removed through these references
+	// so settings rendered in a popout window work in that window only.
+	let activeDoc: Document | null = null;
+	let activeWin: Window | null = null;
 
 	const stopRepeat = () => {
 		if (holdDelay !== null) {
-			window.clearTimeout(holdDelay);
+			(activeWin ?? window).clearTimeout(holdDelay);
 			holdDelay = null;
 		}
 		if (holdInterval !== null) {
-			window.clearInterval(holdInterval);
+			(activeWin ?? window).clearInterval(holdInterval);
 			holdInterval = null;
 		}
 		activePointerId = null;
 		activeBtn = null;
-		window.removeEventListener('pointerup', stopRepeat, true);
-		window.removeEventListener('pointercancel', stopRepeat, true);
-		window.removeEventListener('pointermove', onPointerMove, true);
-		window.removeEventListener('mouseup', stopRepeat, true);
-		window.removeEventListener('blur', stopRepeat);
-		document.removeEventListener('pointerup', stopRepeat, true);
-		document.removeEventListener('pointercancel', stopRepeat, true);
-		document.removeEventListener('mouseup', stopRepeat, true);
+		const win = activeWin;
+		const doc = activeDoc;
+		activeWin = null;
+		activeDoc = null;
+		if (win) {
+			win.removeEventListener('pointerup', stopRepeat, true);
+			win.removeEventListener('pointercancel', stopRepeat, true);
+			win.removeEventListener('pointermove', onPointerMove, true);
+			win.removeEventListener('mouseup', stopRepeat, true);
+			win.removeEventListener('blur', stopRepeat);
+		}
+		if (doc) {
+			doc.removeEventListener('pointerup', stopRepeat, true);
+			doc.removeEventListener('pointercancel', stopRepeat, true);
+			doc.removeEventListener('mouseup', stopRepeat, true);
+		}
 	};
 
 	const onPointerMove = (event: PointerEvent) => {
@@ -92,14 +107,14 @@ export function buildNumberStepper(
 	};
 
 	const sync = () => {
-		if (disabled) stopRepeat();
+		if (disposed || disabled) stopRepeat();
 		const value = getValue();
-		upBtn.disabled = disabled || value >= max;
-		downBtn.disabled = disabled || value <= min;
+		upBtn.disabled = disposed || disabled || value >= max;
+		downBtn.disabled = disposed || disabled || value <= min;
 	};
 
 	const stepOnce = (delta: number) => {
-		if (disabled) return;
+		if (disposed || disabled) return;
 		const base = getValue();
 		const next = Math.max(min, Math.min(max, base + delta * step));
 		if (next === base) {
@@ -118,10 +133,12 @@ export function buildNumberStepper(
 			// one step and clears the pending timer.
 			stepOnce(delta);
 			if ((delta > 0 && upBtn.disabled) || (delta < 0 && downBtn.disabled)) return;
-			holdDelay = window.setTimeout(() => {
+			const win = activeWin ?? window;
+			holdDelay = win.setTimeout(() => {
 				holdDelay = null;
-				holdInterval = window.setInterval(() => {
-					if (disabled) {
+				if (!activeWin) return;
+				holdInterval = activeWin.setInterval(() => {
+					if (disposed || disabled) {
 						stopRepeat();
 						return;
 					}
@@ -134,21 +151,25 @@ export function buildNumberStepper(
 		};
 
 		btn.addEventListener('pointerdown', (event) => {
-			if (event.button !== 0 || disabled) return;
+			if (disposed || event.button !== 0 || disabled) return;
 			event.preventDefault();
 			// Clear any previous hold first, then register release handlers
 			// so pointerup always cancels the delayed/continuous repeat.
 			stopRepeat();
+			const doc = btn.ownerDocument;
+			const win = doc.defaultView ?? window;
+			activeDoc = doc;
+			activeWin = win;
 			activePointerId = event.pointerId;
 			activeBtn = btn;
-			window.addEventListener('pointerup', stopRepeat, true);
-			window.addEventListener('pointercancel', stopRepeat, true);
-			window.addEventListener('pointermove', onPointerMove, true);
-			window.addEventListener('mouseup', stopRepeat, true);
-			window.addEventListener('blur', stopRepeat);
-			document.addEventListener('pointerup', stopRepeat, true);
-			document.addEventListener('pointercancel', stopRepeat, true);
-			document.addEventListener('mouseup', stopRepeat, true);
+			win.addEventListener('pointerup', stopRepeat, true);
+			win.addEventListener('pointercancel', stopRepeat, true);
+			win.addEventListener('pointermove', onPointerMove, true);
+			win.addEventListener('mouseup', stopRepeat, true);
+			win.addEventListener('blur', stopRepeat);
+			doc.addEventListener('pointerup', stopRepeat, true);
+			doc.addEventListener('pointercancel', stopRepeat, true);
+			doc.addEventListener('mouseup', stopRepeat, true);
 			startHold();
 		});
 
@@ -169,7 +190,7 @@ export function buildNumberStepper(
 			// Any click means the physical press has ended; make sure a
 			// pending/active repeat can never survive a release.
 			stopRepeat();
-			if (event.detail !== 0) return;
+			if (disposed || event.detail !== 0) return;
 			stepOnce(delta);
 		});
 
@@ -185,6 +206,14 @@ export function buildNumberStepper(
 		setDisabled(value: boolean) {
 			disabled = value === true;
 			sync();
+		},
+		dispose() {
+			if (disposed) return;
+			disposed = true;
+			stopRepeat();
+			upBtn.disabled = true;
+			downBtn.disabled = true;
+			stepper.remove();
 		},
 	};
 }

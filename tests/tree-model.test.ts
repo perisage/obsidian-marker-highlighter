@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { collectMarkersFromText } from '../src/core/collect';
 import { buildMatcher } from '../src/core/keyword';
 import { planKeyedUpdate } from '../src/core/tree-diff';
@@ -10,8 +10,10 @@ import {
 	DEFAULT_EXPANSION_STORE_LIMIT,
 	MarkerTreeExpansionState,
 	MarkerTreeExpansionStore,
+	collectPopoverListenDocuments,
 	isViewInLeaves,
 	nextRememberedMarkdownView,
+	resolveOwnerWindow,
 } from '../src/core/ui-state';
 import {
 	filterVaultEntries,
@@ -187,6 +189,43 @@ describe('remembered Markdown view', () => {
 		expect(nextRememberedMarkdownView(remembered, null, true)).toBe(remembered);
 		expect(nextRememberedMarkdownView(remembered, null, false)).toBeNull();
 		expect(nextRememberedMarkdownView(null, null, true)).toBeNull();
+	});
+});
+
+describe('settings page window helpers', () => {
+	it('resolves the owner window of a node', () => {
+		const fallback = { name: 'main' };
+		vi.stubGlobal('window', fallback);
+		try {
+			const view = { name: 'popout' };
+			const doc = { defaultView: view } as unknown as Document;
+			expect(resolveOwnerWindow({ ownerDocument: doc })).toBe(view);
+			expect(resolveOwnerWindow({ ownerDocument: null })).toBe(fallback);
+			expect(resolveOwnerWindow(null)).toBe(fallback);
+			expect(resolveOwnerWindow({ ownerDocument: {} as Document })).toBe(fallback);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('collects popover listen documents without the global document', () => {
+		const popout = {} as Document;
+		const host = {} as Document;
+		const anchor = { ownerDocument: popout };
+		expect(collectPopoverListenDocuments(anchor, null)).toEqual([popout]);
+		expect(collectPopoverListenDocuments(anchor, anchor)).toEqual([popout]);
+		expect(collectPopoverListenDocuments(anchor, { ownerDocument: host })).toEqual([
+			popout,
+			host,
+		]);
+		expect(collectPopoverListenDocuments({}, null)).toEqual([]);
+		const docs = collectPopoverListenDocuments(anchor, { ownerDocument: popout });
+		vi.stubGlobal('document', { name: 'main-document' });
+		try {
+			expect(docs).not.toContain(document);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });
 

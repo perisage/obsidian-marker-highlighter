@@ -128,6 +128,38 @@ export class MarkerTreeExpansionStore {
 }
 
 /**
+ * Resolve the window that owns `node`'s document. Settings pages may be
+ * rendered inside a popout window, so document/window listeners and timers
+ * must target `node.ownerDocument` / its `defaultView` instead of the globals.
+ * Falls back to the global `window` when the owner has no view (e.g. detached
+ * documents or test stubs).
+ */
+export function resolveOwnerWindow(node: {
+	ownerDocument?: Document | null;
+} | null | undefined): Window {
+	return node?.ownerDocument?.defaultView ?? window;
+}
+
+/**
+ * Documents to listen on for dismissing a popover: the anchor's own document
+ * plus host elements that live in a different document. The global
+ * `document` is never added implicitly, and duplicates are removed.
+ */
+export function collectPopoverListenDocuments(
+	anchor: { ownerDocument?: Document | null } | null | undefined,
+	settingsRoot?: { ownerDocument?: Document | null } | null
+): Document[] {
+	const documents: Document[] = [];
+	const add = (doc: Document | null | undefined) => {
+		if (!doc || documents.includes(doc)) return;
+		documents.push(doc);
+	};
+	add(anchor?.ownerDocument);
+	add(settingsRoot?.ownerDocument);
+	return documents;
+}
+
+/**
  * Whether `view` is still hosted by one of the currently open leaves. Used
  * to drop stale references to closed Markdown views.
  */
