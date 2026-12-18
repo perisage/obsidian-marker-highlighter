@@ -71,6 +71,7 @@ export class VaultIndexManager {
 		if (!this.disposed && this.openViews.size === 0) {
 			this.cancelFlush();
 			this.indexer?.cancel();
+			this.progress = null;
 		}
 	}
 
@@ -87,6 +88,7 @@ export class VaultIndexManager {
 		if (wasConsumer && this.vaultConsumers.size === 0) {
 			this.cancelFlush();
 			this.indexer?.cancel();
+			this.progress = null;
 		}
 	}
 
@@ -114,7 +116,7 @@ export class VaultIndexManager {
 		};
 	}
 
-	getEntries(): VaultMarkerEntry[] {
+	getEntries(): readonly VaultMarkerEntry[] {
 		return this.indexer?.getEntries() ?? [];
 	}
 
@@ -134,11 +136,13 @@ export class VaultIndexManager {
 	cancel(): void {
 		this.cancelFlush();
 		this.indexer?.cancel();
+		this.progress = null;
 	}
 
 	clear(): void {
 		this.cancelFlush();
 		this.indexer?.clear();
+		this.progress = null;
 	}
 
 	/** Release the index and listeners, e.g. when the plugin unloads. */

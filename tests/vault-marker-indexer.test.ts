@@ -157,8 +157,38 @@ describe('VaultMarkerIndexer incremental revalidation', () => {
 			'a.md',
 			'b.md',
 		]);
+		expect(h.progress).toHaveBeenNthCalledWith(1, 0, 2, false);
 		expect(h.progress).toHaveBeenLastCalledWith(2, 2, true);
 		expect(h.dataChanged).not.toHaveBeenCalled();
+	});
+
+	it('reuses the ordered entry snapshot until cached data changes', async () => {
+		const h = createHarness(makeCompiled());
+		h.addFile('a.md', 'TODO: alpha');
+		h.addFile('b.md', 'TODO: beta');
+		await h.indexer.ensureIndexed();
+		h.resetActivity();
+
+		const before = h.indexer.getEntries();
+		expect(h.indexer.getEntries()).toBe(before);
+		expect(before.map((entry) => entry.path)).toEqual(['a.md', 'b.md']);
+
+		// An unrelated edit leaves the cached scan (and its snapshot) intact.
+		h.texts.set('a.md', 'TODO: alpha\nMore prose');
+		h.indexer.onFileModified('a.md');
+		await h.indexer.ensureIndexed();
+		expect(h.indexer.getEntries()).toBe(before);
+		expect(h.dataChanged).not.toHaveBeenCalled();
+
+		// A marker change replaces the cache entry and invalidates the snapshot.
+		h.texts.set('a.md', 'TODO: alpha\nTODO: beta');
+		h.indexer.onFileModified('a.md');
+		await h.indexer.ensureIndexed();
+		const after = h.indexer.getEntries();
+		expect(after).not.toBe(before);
+		expect(after.map((entry) => entry.path)).toEqual(['a.md', 'b.md']);
+		expect(after[0]?.scan.total).toBe(2);
+		expect(before[0]?.scan.total).toBe(1);
 	});
 
 	it('does nothing when the reconciled cache has no dirty paths', async () => {

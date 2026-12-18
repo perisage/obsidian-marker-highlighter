@@ -104,7 +104,8 @@ function fileMatchesFolder(folder: string, filterFolder: string): boolean {
 /**
  * Narrow cached vault notes by marker type, folder, tag and text query.
  * All provided criteria must match (AND). Files without matching markers are
- * dropped; files stay sorted by path and items keep document order.
+ * dropped; files keep the caller's path order (VaultScanCache snapshots are
+ * sorted) and items keep document order. Entries must carry normalized tags.
  * Never mutates the cached entries.
  */
 export function filterVaultEntries(
@@ -122,8 +123,9 @@ export function filterVaultEntries(
 	const files: VaultFilteredFile[] = [];
 	let total = 0;
 
-	const sorted = entries.slice().sort((a, b) => a.path.localeCompare(b.path));
-	for (const entry of sorted) {
+	// Entries from VaultScanCache are already ordered by path and carry
+	// normalized, sorted tags, so filtering never sorts or normalizes again.
+	for (const entry of entries) {
 		const folder = folderOfPath(entry.path);
 		if (
 			folderFilter !== null &&
@@ -131,7 +133,7 @@ export function filterVaultEntries(
 		) {
 			continue;
 		}
-		const tags = normalizeVaultTags(entry.tags);
+		const tags = entry.tags;
 		if (tagFilter && !tags.includes(tagFilter)) continue;
 		const basename = basenameOfPath(entry.path);
 		const pathMatches =
@@ -186,7 +188,7 @@ export function collectVaultFacets(
 		if (entry.scan.total === 0) continue;
 		const topFolder = topLevelFolderOfPath(entry.path);
 		if (topFolder) folders.add(topFolder);
-		for (const tag of normalizeVaultTags(entry.tags)) tags.add(tag);
+		for (const tag of entry.tags) tags.add(tag);
 	}
 	return {
 		types,
@@ -204,9 +206,42 @@ export function totalVaultMarkers(
 	return total;
 }
 
-/** In-memory cache of per-note vault scan results. */
+function compareVaultPaths(left: string, right: string): number {
+	const order = left.localeCompare(right);
+	if (order !== 0) return order;
+	return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function tagsEqual(
+	left: readonly string[],
+	right: readonly string[]
+): boolean {
+	return (
+		left.length === right.length &&
+		left.every((tag, index) => tag === right[index])
+	);
+}
+
+/** Canonical cache entry: normalized, sorted tags; path order comes from cache. */
+function canonicalEntry(entry: VaultMarkerEntry): VaultMarkerEntry {
+	const tags = normalizeVaultTags(entry.tags);
+	if (tagsEqual(entry.tags, tags)) return entry;
+	return { ...entry, tags };
+}
+
+/**
+ * In-memory cache of per-note vault scan results.
+ *
+ * Entries are kept in path order incrementally (binary search on insert and
+ * remove) and tags are normalized once on ingestion, so repeated snapshots
+ * never re-sort or re-normalize cached notes. `sortedEntries()` returns a
+ * cached read-only snapshot that stays stable (and is never mutated in place)
+ * until the next structural or tag mutation.
+ */
 export class VaultScanCache {
 	private entries = new Map<string, VaultMarkerEntry>();
+	private ordered: VaultMarkerEntry[] = [];
+	private snapshot: readonly VaultMarkerEntry[] | null = null;
 
 	get(path: string): VaultMarkerEntry | undefined {
 		return this.entries.get(path);
@@ -217,15 +252,32 @@ export class VaultScanCache {
 	}
 
 	set(entry: VaultMarkerEntry): void {
-		this.entries.set(entry.path, entry);
+		const next = canonicalEntry(entry);
+		const index = this.lowerBound(entry.path);
+		if (
+			index < this.ordered.length &&
+			this.ordered[index]!.path === entry.path
+		) {
+			this.ordered[index] = next;
+		} else {
+			this.ordered.splice(index, 0, next);
+		}
+		this.entries.set(entry.path, next);
+		this.snapshot = null;
 	}
 
 	remove(path: string): void {
+		if (!this.entries.has(path)) return;
+		const index = this.findIndex(path);
+		if (index >= 0) this.ordered.splice(index, 1);
 		this.entries.delete(path);
+		this.snapshot = null;
 	}
 
 	clear(): void {
 		this.entries.clear();
+		this.ordered = [];
+		this.snapshot = null;
 	}
 
 	get size(): number {
@@ -234,32 +286,54 @@ export class VaultScanCache {
 
 	/**
 	 * Replace a cached note's tags in place. Returns true when they changed;
-	 * marker scan results and other notes stay untouched.
+	 * marker scan results, path order and other notes stay untouched.
 	 */
 	updateTags(path: string, tags: readonly string[] | null | undefined): boolean {
 		const entry = this.entries.get(path);
 		if (!entry) return false;
 		const next = normalizeVaultTags(tags);
-		if (
-			entry.tags.length === next.length &&
-			entry.tags.every((tag, index) => tag === next[index])
-		) {
-			return false;
-		}
-		this.entries.set(path, { ...entry, tags: next });
+		if (tagsEqual(entry.tags, next)) return false;
+		const updated = { ...entry, tags: next };
+		const index = this.findIndex(path);
+		if (index >= 0) this.ordered[index] = updated;
+		this.entries.set(path, updated);
+		this.snapshot = null;
 		return true;
 	}
 
 	keys(): string[] {
-		return Array.from(this.entries.keys());
+		return this.ordered.map((entry) => entry.path);
 	}
 
 	values(): VaultMarkerEntry[] {
-		return Array.from(this.entries.values());
+		return this.ordered.slice();
 	}
 
-	sortedEntries(): VaultMarkerEntry[] {
-		return this.values().sort((a, b) => a.path.localeCompare(b.path));
+	sortedEntries(): readonly VaultMarkerEntry[] {
+		if (!this.snapshot) this.snapshot = this.ordered.slice();
+		return this.snapshot;
+	}
+
+	private lowerBound(path: string): number {
+		let low = 0;
+		let high = this.ordered.length;
+		while (low < high) {
+			const mid = (low + high) >>> 1;
+			if (compareVaultPaths(this.ordered[mid]!.path, path) < 0) {
+				low = mid + 1;
+			} else {
+				high = mid;
+			}
+		}
+		return low;
+	}
+
+	private findIndex(path: string): number {
+		const index = this.lowerBound(path);
+		return index < this.ordered.length &&
+			this.ordered[index]!.path === path
+			? index
+			: -1;
 	}
 }
 

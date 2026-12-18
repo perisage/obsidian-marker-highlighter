@@ -235,9 +235,10 @@ describe('note tree model', () => {
 
 describe('vault tree model', () => {
 	const compiled = makeCompiled();
+	// Cache entries arrive ordered by path with normalized tags.
 	const entries = [
-		vaultEntry('b.md', 'TODO: b', compiled),
 		vaultEntry('a.md', 'TODO: a', compiled),
+		vaultEntry('b.md', 'TODO: b', compiled),
 		vaultEntry('c.md', 'FIXME: c', compiled),
 	];
 

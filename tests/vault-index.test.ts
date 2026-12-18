@@ -181,7 +181,7 @@ describe('vault marker filtering', () => {
 		expect(none.files).toEqual([]);
 	});
 
-	it('keeps document order inside files and sorts files by path', () => {
+	it('keeps caller path order and document order inside files', () => {
 		const result = filterVaultEntries(
 			[entries[1]!, entries[0]!],
 			{ query: 'todo' }
@@ -192,6 +192,14 @@ describe('vault marker filtering', () => {
 		]);
 		expect(result.files[0]?.items.map((item) => item.matched)).toEqual([
 			'TODO:',
+		]);
+		const reversed = filterVaultEntries(
+			[entries[0]!, entries[1]!],
+			{ query: 'todo' }
+		);
+		expect(reversed.files.map((file) => file.path)).toEqual([
+			'root.md',
+			'projects/a.md',
 		]);
 	});
 
@@ -288,11 +296,81 @@ describe('vault scan cache and rescan planning', () => {
 		cache.set(entry('b.md', 'TODO: b', compiled));
 		cache.set(entry('a.md', 'TODO: a', compiled));
 		expect(cache.sortedEntries().map((e) => e.path)).toEqual(['a.md', 'b.md']);
+		cache.remove('missing.md');
 		cache.remove('b.md');
 		expect(cache.has('b.md')).toBe(false);
 		expect(cache.size).toBe(1);
 		cache.clear();
 		expect(cache.values()).toEqual([]);
+	});
+
+	it('keeps entries ordered incrementally with normalized tags and stable snapshots', () => {
+		const compiled = makeCompiled();
+		const cache = new VaultScanCache();
+		cache.set(
+			entry('zeta/b.md', 'TODO: b', compiled, ['#Zed', '#alpha', '#ALPHA'])
+		);
+		cache.set(entry('a.md', 'TODO: a', compiled));
+		cache.set(entry('zeta/a.md', 'TODO: a2', compiled, ['#Beta']));
+
+		expect(cache.sortedEntries().map((e) => e.path)).toEqual([
+			'a.md',
+			'zeta/a.md',
+			'zeta/b.md',
+		]);
+		expect(cache.keys()).toEqual(['a.md', 'zeta/a.md', 'zeta/b.md']);
+		expect(cache.get('zeta/b.md')?.tags).toEqual(['alpha', 'zed']);
+
+		const snapshot = cache.sortedEntries();
+		expect(cache.sortedEntries()).toBe(snapshot);
+
+		cache.set({
+			...cache.get('zeta/a.md')!,
+			scan: collectMarkersFromText('FIXME: c', compiled),
+		});
+		expect(cache.sortedEntries().map((e) => e.path)).toEqual([
+			'a.md',
+			'zeta/a.md',
+			'zeta/b.md',
+		]);
+		const replaced = cache.sortedEntries();
+		expect(replaced).not.toBe(snapshot);
+		expect(
+			snapshot
+				.find((e) => e.path === 'zeta/a.md')
+				?.scan.groups[0]?.items[0]?.matched
+		).toBe('TODO:');
+		expect(
+			cache.get('zeta/a.md')?.scan.groups[0]?.items[0]?.matched
+		).toBe('FIXME:');
+
+		expect(cache.updateTags('zeta/b.md', ['#Gamma'])).toBe(true);
+		expect(cache.sortedEntries()).not.toBe(replaced);
+		expect(cache.get('zeta/b.md')?.tags).toEqual(['gamma']);
+		expect(cache.sortedEntries().map((e) => e.path)).toEqual([
+			'a.md',
+			'zeta/a.md',
+			'zeta/b.md',
+		]);
+
+		expect(cache.updateTags('missing.md', ['x'])).toBe(false);
+		cache.remove('zeta/a.md');
+		expect(cache.sortedEntries().map((e) => e.path)).toEqual([
+			'a.md',
+			'zeta/b.md',
+		]);
+	});
+
+	it('normalizes tags when entries enter the cache', () => {
+		const compiled = makeCompiled();
+		const cache = new VaultScanCache();
+		cache.set({
+			path: 'raw.md',
+			compiled,
+			scan: collectMarkersFromText('TODO: raw', compiled),
+			tags: ['#Raw/Tag', ' raw/tag ', ''],
+		});
+		expect(cache.get('raw.md')?.tags).toEqual(['raw/tag']);
 	});
 
 	it('detects whether a note scan changed its markers or positions', () => {

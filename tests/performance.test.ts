@@ -3,7 +3,7 @@ import { collectMarkersFromText } from '../src/core/collect';
 import { buildMatcher } from '../src/core/keyword';
 import { buildNoteTreeModel, buildVaultTreeModel } from '../src/core/tree-model';
 import { MarkerTreeExpansionState } from '../src/core/ui-state';
-import { filterVaultEntries } from '../src/core/vault-index';
+import { VaultScanCache, filterVaultEntries } from '../src/core/vault-index';
 import type { VaultMarkerEntry } from '../src/core/vault-index';
 
 const compiled = buildMatcher({
@@ -98,5 +98,27 @@ describe('performance baselines', () => {
 		expect(result.total).toBe(150);
 		expect(model.groups).toHaveLength(25);
 		expect(elapsed).toBeLessThan(1000);
+	});
+
+	it('reuses ordered cache snapshots for a 3000-note vault', () => {
+		const cache = new VaultScanCache();
+		const scan = collectMarkersFromText('TODO: alpha', compiled);
+		const started = performance.now();
+		for (let index = 2999; index >= 0; index--) {
+			cache.set({
+				path: `notes/folder-${String(index % 10)}/note-${String(index).padStart(4, '0')}.md`,
+				compiled,
+				scan,
+				tags: ['#Beta', '#alpha'],
+			});
+		}
+		const first = cache.sortedEntries();
+		const second = cache.sortedEntries();
+		const elapsed = performance.now() - started;
+		expect(second).toBe(first);
+		expect(first).toHaveLength(3000);
+		expect(first[0]?.path).toBe('notes/folder-0/note-0000.md');
+		expect(first[0]?.tags).toEqual(['alpha', 'beta']);
+		expect(elapsed).toBeLessThan(2000);
 	});
 });

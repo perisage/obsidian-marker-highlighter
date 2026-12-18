@@ -33,7 +33,7 @@ import {
 	filterVaultEntries,
 	totalVaultMarkers,
 } from '../core/vault-index';
-import type { VaultFacets } from '../core/vault-index';
+import type { VaultFacets, VaultMarkerEntry } from '../core/vault-index';
 import { refreshLocale, t } from '../i18n';
 import type {
 	CompiledMatcher,
@@ -82,7 +82,7 @@ export class MarkerTreeView extends ItemView {
 	private treeScope: Scope = 'note';
 	private activeItemKey: string | null = null;
 	private _refreshTimer: number | null = null;
-	private _vaultRenderTimer: number | null = null;
+	private _vaultStatusTimer: number | null = null;
 	private _pendingRefresh = false;
 	private _typeOrder: string[] = [];
 	private _typeVisibleKeys: string[] = [];
@@ -99,6 +99,12 @@ export class MarkerTreeView extends ItemView {
 	} | null = null;
 	private vaultScanning = false;
 	private vaultScanProgress: VaultScanProgress | null = null;
+	private vaultDerivedCache: {
+		entries: readonly VaultMarkerEntry[];
+		compiled: CompiledMatcher;
+		facets: VaultFacets;
+		allTotal: number;
+	} | null = null;
 	private unsubscribeVaultProgress: (() => void) | null = null;
 	private unsubscribeVaultData: (() => void) | null = null;
 	private renderer!: MarkerTreeRenderer;
@@ -429,8 +435,8 @@ export class MarkerTreeView extends ItemView {
 	async onClose(): Promise<void> {
 		if (this._refreshTimer) window.clearTimeout(this._refreshTimer);
 		this._refreshTimer = null;
-		if (this._vaultRenderTimer) window.clearTimeout(this._vaultRenderTimer);
-		this._vaultRenderTimer = null;
+		this.clearVaultStatusTimer();
+		this.vaultDerivedCache = null;
 		if (this._announceTimer) window.clearTimeout(this._announceTimer);
 		this._announceTimer = null;
 		this._typeDragCancel?.();
@@ -549,14 +555,9 @@ export class MarkerTreeView extends ItemView {
 		this.treeScope = scope;
 		this.activeItemKey = null;
 		this.renderer?.updateCurrentItem(null);
+		this.resetVaultScanState();
 		if (scope === 'note') {
 			this.plugin.vaultIndexes.releaseVault(this);
-			this.vaultScanning = false;
-			this.vaultScanProgress = null;
-			if (this._vaultRenderTimer) {
-				window.clearTimeout(this._vaultRenderTimer);
-				this._vaultRenderTimer = null;
-			}
 		} else {
 			this.vaultPageLimit = VAULT_PAGE_FILES;
 		}
@@ -570,26 +571,49 @@ export class MarkerTreeView extends ItemView {
 		total: number,
 		finished: boolean
 	): void {
+		if (this.treeScope !== 'vault') return;
 		this.vaultScanning = !finished;
 		this.vaultScanProgress = finished ? null : { done, total };
 		if (finished) {
-			if (this._vaultRenderTimer) {
-				window.clearTimeout(this._vaultRenderTimer);
-				this._vaultRenderTimer = null;
-			}
+			this.clearVaultStatusTimer();
 			// Zero-path finishes (everything cached) render from the caller;
 			// only a completed scan pass needs its own final render.
-			if (this.treeScope === 'vault' && total > 0) {
+			if (total > 0) {
 				this.renderVaultFromCache();
 			}
 			return;
 		}
-		if (this.treeScope !== 'vault') return;
-		if (this._vaultRenderTimer) return;
-		this._vaultRenderTimer = window.setTimeout(() => {
-			this._vaultRenderTimer = null;
-			if (this.treeScope === 'vault') this.renderVaultFromCache();
+		// Progress only coalesces the status count; the tree, facets and
+		// filters are rebuilt once on completion or on explicit user actions.
+		if (this._vaultStatusTimer !== null) return;
+		this._vaultStatusTimer = window.setTimeout(() => {
+			this._vaultStatusTimer = null;
+			this.updateVaultScanCount();
 		}, 60);
+	}
+
+	private clearVaultStatusTimer(): void {
+		if (this._vaultStatusTimer === null) return;
+		window.clearTimeout(this._vaultStatusTimer);
+		this._vaultStatusTimer = null;
+	}
+
+	private resetVaultScanState(): void {
+		this.vaultScanning = false;
+		this.vaultScanProgress = null;
+		this.vaultDerivedCache = null;
+		this.clearVaultStatusTimer();
+	}
+
+	private updateVaultScanCount(): void {
+		if (this.treeScope !== 'vault') return;
+		if (!this.vaultScanning || !this.vaultScanProgress) return;
+		this.countEl.setText(
+			t('tree.scanning', {
+				done: this.vaultScanProgress.done,
+				total: this.vaultScanProgress.total,
+			})
+		);
 	}
 
 	refreshTree(): void {
@@ -607,12 +631,7 @@ export class MarkerTreeView extends ItemView {
 			if (!compiled || !compiled.entries.length) {
 				this.plugin.vaultIndexes.cancel();
 				this.plugin.vaultIndexes.clear();
-				this.vaultScanning = false;
-				this.vaultScanProgress = null;
-				if (this._vaultRenderTimer) {
-					window.clearTimeout(this._vaultRenderTimer);
-					this._vaultRenderTimer = null;
-				}
+				this.resetVaultScanState();
 				if (this.showMoreWrap) this.showMoreWrap.hidden = true;
 				this.countEl.setText('0');
 				this.renderer.render(null, {
@@ -721,7 +740,21 @@ export class MarkerTreeView extends ItemView {
 			return;
 		}
 		const entries = this.plugin.vaultIndexes.getEntries();
-		const facets = collectVaultFacets(entries, compiled);
+		let derived = this.vaultDerivedCache;
+		if (
+			!derived ||
+			derived.entries !== entries ||
+			derived.compiled !== compiled
+		) {
+			derived = {
+				entries,
+				compiled,
+				facets: collectVaultFacets(entries, compiled),
+				allTotal: totalVaultMarkers(entries),
+			};
+			this.vaultDerivedCache = derived;
+		}
+		const facets = derived.facets;
 		this.syncVaultFilters(facets);
 		const result = filterVaultEntries(entries, {
 			query: this.vaultQuery,
@@ -730,7 +763,7 @@ export class MarkerTreeView extends ItemView {
 			tag: this.vaultFilter.tag,
 		});
 		const filterActive = this.hasVaultFilters();
-		const allTotal = totalVaultMarkers(entries);
+		const allTotal = derived.allTotal;
 		const indexedFileCount = this.plugin.vaultIndexes.vaultFileCount;
 		const hasVaultFiles =
 			entries.length > 0 ||
@@ -747,12 +780,7 @@ export class MarkerTreeView extends ItemView {
 			pageLimit: this.vaultPageLimit,
 		});
 		if (this.vaultScanning && this.vaultScanProgress) {
-			this.countEl.setText(
-				t('tree.scanning', {
-					done: this.vaultScanProgress.done,
-					total: this.vaultScanProgress.total,
-				})
-			);
+			this.updateVaultScanCount();
 		} else {
 			this.countEl.setText(model.countText);
 		}

@@ -79,7 +79,7 @@ export class VaultMarkerIndexer {
 		return this.fileCount;
 	}
 
-	getEntries(): VaultMarkerEntry[] {
+	getEntries(): readonly VaultMarkerEntry[] {
 		return this.cache.sortedEntries();
 	}
 
