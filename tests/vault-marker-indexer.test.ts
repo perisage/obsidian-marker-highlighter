@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setTimeout as scheduleTimeout } from 'node:timers';
-import { TFile } from 'obsidian';
+import { MarkdownView, TFile } from 'obsidian';
 import { buildMatcher } from '../src/core/keyword';
 import { VaultMarkerIndexer } from '../src/view/vault-marker-indexer';
 import type { CompiledMatcher } from '../src/core/types';
@@ -69,7 +69,8 @@ function createHarness(initial: CompiledMatcher) {
 		(path: string): TFile | null => files.get(path) ?? null
 	);
 	const cachedRead = vi.fn((file: TFile) => readImpl(file));
-	const getLeavesOfType = vi.fn(() => []);
+	const openLeaves: Array<{ view: unknown }> = [];
+	const getLeavesOfType = vi.fn(() => openLeaves);
 	const getFileCache = vi.fn(() => ({}));
 	const plugin = {
 		app: {
@@ -97,8 +98,24 @@ function createHarness(initial: CompiledMatcher) {
 		return file;
 	};
 
+	const openView = (
+		path: string,
+		data: unknown
+	): { file: TFile; getViewData(): unknown } => {
+		const file = files.get(path);
+		if (!file) throw new Error(`missing file: ${path}`);
+		const view = Object.create(
+			MarkdownView.prototype
+		) as unknown as { file: TFile; getViewData(): unknown };
+		view.file = file;
+		view.getViewData = () => data;
+		openLeaves.push({ view });
+		return view;
+	};
+
 	const resetActivity = () => {
 		cachedRead.mockClear();
+		getLeavesOfType.mockClear();
 		progress.mockClear();
 		dataChanged.mockClear();
 	};
@@ -115,7 +132,9 @@ function createHarness(initial: CompiledMatcher) {
 		getFileCache,
 		progress,
 		dataChanged,
+		openLeaves,
 		addFile,
+		openView,
 		resetActivity,
 		setReadImpl(impl: (file: TFile) => Promise<string>) {
 			readImpl = impl;
@@ -160,6 +179,45 @@ describe('VaultMarkerIndexer incremental revalidation', () => {
 		expect(h.progress).toHaveBeenNthCalledWith(1, 0, 2, false);
 		expect(h.progress).toHaveBeenLastCalledWith(2, 2, true);
 		expect(h.dataChanged).not.toHaveBeenCalled();
+	});
+
+	it('enumerates open markdown leaves once per multi-note scan pass', async () => {
+		const h = createHarness(makeCompiled());
+		for (let index = 0; index < 12; index++) {
+			h.addFile(
+				`note-${String(index).padStart(2, '0')}.md`,
+				index === 0 ? 'TODO: first' : 'plain note'
+			);
+		}
+
+		await h.indexer.ensureIndexed();
+
+		expect(h.getLeavesOfType).toHaveBeenCalledTimes(1);
+		expect(h.cachedRead).toHaveBeenCalledTimes(12);
+		expect(h.progress).toHaveBeenLastCalledWith(12, 12, true);
+		expect(h.indexer.getEntries()[0]?.scan.total).toBe(1);
+	});
+
+	it('prefers snapshot open editor buffers and falls back to cachedRead', async () => {
+		const h = createHarness(makeCompiled());
+		h.addFile('a.md', 'TODO: disk a');
+		h.addFile('b.md', 'TODO: disk b');
+		h.addFile('c.md', 'TODO: disk c');
+		h.openView('a.md', 'TODO: unsaved a');
+		h.openView('a.md', 'TODO: second view ignored');
+		h.openView('b.md', '');
+		h.openView('c.md', undefined);
+		h.resetActivity();
+
+		await h.indexer.ensureIndexed();
+
+		expect(h.getLeavesOfType).toHaveBeenCalledTimes(1);
+		expect(h.cachedRead).toHaveBeenCalledTimes(1);
+		expect(h.cachedRead.mock.calls[0]?.[0]?.path).toBe('c.md');
+		const entries = h.indexer.getEntries();
+		expect(entries.find((entry) => entry.path === 'a.md')?.scan.groups[0]?.items[0]?.summary).toBe('unsaved a');
+		expect(entries.find((entry) => entry.path === 'b.md')?.scan.total).toBe(0);
+		expect(entries.find((entry) => entry.path === 'c.md')?.scan.groups[0]?.items[0]?.summary).toBe('disk c');
 	});
 
 	it('reuses the ordered entry snapshot until cached data changes', async () => {
@@ -263,6 +321,7 @@ describe('VaultMarkerIndexer incremental revalidation', () => {
 
 		expect(h.getMarkdownFiles).toHaveBeenCalledTimes(1);
 		expect(h.cachedRead).toHaveBeenCalledTimes(2);
+		expect(h.getLeavesOfType).toHaveBeenCalledTimes(1);
 		expect(
 			h.cachedRead.mock.calls
 				.map((call) => call[0]?.path)
@@ -416,6 +475,48 @@ describe('VaultMarkerIndexer incremental revalidation', () => {
 		expect(lastProgress(h)).toEqual([2, 2, true]);
 	});
 
+	it('enumerates leaves once when revalidating several cached notes', async () => {
+		const h = createHarness(makeCompiled());
+		h.addFile('a.md', 'TODO: a');
+		h.addFile('b.md', 'TODO: b');
+		h.addFile('c.md', 'TODO: c');
+		const gate = createDeferred<string>();
+		let gated = false;
+		h.setReadImpl((file) => {
+			if (file.path === 'c.md' && !gated) {
+				gated = true;
+				return gate.promise;
+			}
+			return Promise.resolve(h.texts.get(file.path) ?? '');
+		});
+
+		const running = h.indexer.ensureIndexed();
+		await vi.waitFor(() => {
+			expect(h.cachedRead).toHaveBeenCalledTimes(3);
+		});
+		h.indexer.cancel();
+		gate.resolve('TODO: c');
+		await running;
+		expect(h.indexer.getEntries().map((entry) => entry.path)).toEqual([
+			'a.md',
+			'b.md',
+		]);
+
+		h.files.delete('c.md');
+		h.texts.delete('c.md');
+		h.indexer.onFileModified('a.md');
+		h.indexer.onFileModified('b.md');
+		h.resetActivity();
+		await h.indexer.ensureIndexed();
+
+		expect(h.getLeavesOfType).toHaveBeenCalledTimes(1);
+		expect(h.cachedRead).toHaveBeenCalledTimes(2);
+		expect(
+			h.cachedRead.mock.calls.map((call) => call[0]?.path)
+		).toEqual(['a.md', 'b.md']);
+		expect(h.progress).not.toHaveBeenCalled();
+	});
+
 	it('does not mark an interrupted first scan as reconciled', async () => {
 		const h = createHarness(makeCompiled());
 		h.addFile('a.md', 'TODO: a');
@@ -520,6 +621,7 @@ describe('VaultMarkerIndexer incremental revalidation', () => {
 
 		expect(h.getMarkdownFiles).toHaveBeenCalledTimes(1);
 		expect(h.cachedRead).not.toHaveBeenCalled();
+		expect(h.getLeavesOfType).not.toHaveBeenCalled();
 		expect(h.progress).not.toHaveBeenCalled();
 		expect(h.dataChanged).toHaveBeenCalledTimes(1);
 		expect(h.indexer.getEntries().map((entry) => entry.path)).toEqual([

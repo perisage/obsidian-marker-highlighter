@@ -409,6 +409,7 @@ export class VaultMarkerIndexer {
 	): Promise<DirtyFlushResult> {
 		let changed = false;
 		let sliceStart = Date.now();
+		let openTexts: ReadonlyMap<string, string> | null = null;
 
 		while (this.generation === token && !this.destroyed) {
 			const path = this.nextDirtyPath();
@@ -428,7 +429,11 @@ export class VaultMarkerIndexer {
 			const entryBefore = this.cache.get(path);
 			this.inFlightPath = path;
 			try {
-				const text = await this.readText(file);
+				const text = await this.readText(
+					file,
+					openTexts ??
+						(openTexts = this.collectOpenTextSnapshot())
+				);
 				if (this.generation !== token || this.destroyed) {
 					this.dirtyContent.add(path);
 					return { changed, cancelled: true, retryAll: false };
@@ -507,6 +512,7 @@ export class VaultMarkerIndexer {
 		const total = paths.length;
 		let done = 0;
 		let sliceStart = Date.now();
+		let openTexts: ReadonlyMap<string, string> | null = null;
 		this.callbacks.onProgress(0, total, false);
 		for (const path of paths) {
 			if (this.generation !== token || this.destroyed) {
@@ -518,7 +524,11 @@ export class VaultMarkerIndexer {
 			const file = this.resolveMarkdownFile(path);
 			if (file) {
 				try {
-					const text = await this.readText(file);
+					const text = await this.readText(
+						file,
+						openTexts ??
+							(openTexts = this.collectOpenTextSnapshot())
+					);
 					if (this.generation !== token || this.destroyed) {
 						return { done, total };
 					}
@@ -563,6 +573,7 @@ export class VaultMarkerIndexer {
 	): Promise<boolean> {
 		let changed = false;
 		let sliceStart = Date.now();
+		let openTexts: ReadonlyMap<string, string> | null = null;
 		for (const path of paths) {
 			if (this.generation !== token || this.destroyed) return changed;
 			this.dirtyContent.delete(path);
@@ -570,7 +581,11 @@ export class VaultMarkerIndexer {
 			if (!file) continue;
 			this.inFlightPath = path;
 			try {
-				const text = await this.readText(file);
+				const text = await this.readText(
+					file,
+					openTexts ??
+						(openTexts = this.collectOpenTextSnapshot())
+				);
 				if (this.generation !== token || this.destroyed) {
 					// Cancelled mid-read: keep the path queued for the next pass so
 					// the cached entry is never left stale.
@@ -610,15 +625,30 @@ export class VaultMarkerIndexer {
 		return changed;
 	}
 
-	private async readText(file: TFile): Promise<string> {
-		// Prefer an open editor buffer so unsaved edits match the note scope.
+	/**
+	 * Snapshot open editor buffers once per read pass so unsaved edits match
+	 * the note scope without enumerating leaves for every file.
+	 */
+	private collectOpenTextSnapshot(): Map<string, string> {
+		const open = new Map<string, string>();
 		for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
 			const view = leaf.view;
-			if (view instanceof MarkdownView && view.file?.path === file.path) {
-				const data = view.getViewData();
-				if (typeof data === 'string') return data;
-			}
+			if (!(view instanceof MarkdownView)) continue;
+			const path = view.file?.path;
+			if (!path || open.has(path)) continue;
+			const data = view.getViewData();
+			if (typeof data === 'string') open.set(path, data);
 		}
+		return open;
+	}
+
+	private async readText(
+		file: TFile,
+		openTexts: ReadonlyMap<string, string>
+	): Promise<string> {
+		// Prefer an open editor buffer so unsaved edits match the note scope.
+		const open = openTexts.get(file.path);
+		if (open !== undefined) return open;
 		return this.app.vault.cachedRead(file);
 	}
 
