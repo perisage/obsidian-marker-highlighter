@@ -23,10 +23,10 @@ jobs:
                   node-version: 24
                   cache: 'pnpm'
 
-            - name: Build plugin
+            - name: Build and verify plugin
               run: |
                   pnpm install --frozen-lockfile
-                  pnpm run build
+                  pnpm run release:check
 
             - name: Check for optional styles
               id: styles

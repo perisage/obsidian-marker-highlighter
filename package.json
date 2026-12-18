@@ -10,7 +10,8 @@
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
 		"lint": "eslint . && node scripts/check-css.mjs",
-		"test": "vitest run"
+		"test": "vitest run",
+		"release:check": "pnpm run build && pnpm test && pnpm run lint && node scripts/release-check.mjs"
 	},
 	"keywords": [],
 	"license": "Apache-2.0",

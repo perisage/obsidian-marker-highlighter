@@ -106,8 +106,9 @@ Marker Tree 侧边栏会列出当前打开笔记中的全部标记，并随编�
 pnpm install        # 安装依赖
 pnpm run dev        # 监听改动并重新构建 main.js
 pnpm run build      # 类型检查并生成生产构建
-pnpm run lint       # 使用 eslint-plugin-obsidianmd 运行 ESLint
+pnpm run lint       # 使用 eslint-plugin-obsidianmd 运行 ESLint 与 Obsidian CSS lint 检查
 pnpm test           # 运行 Vitest 单元测试
+pnpm run release:check  # 完整发版前审核检查（见 docs/release-checklist.md）
 ```
 
 项目使用 Node.js 24.24.0（见 `.node-version`）和 pnpm 12。架构与贡献说明请参阅 [AGENTS.md](AGENTS.md)。

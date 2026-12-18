@@ -1,6 +1,6 @@
 # 交互手动回归清单
 
-纯函数交互逻辑由 `pnpm test` 覆盖（`tests/interactions.test.ts`）。以下 DOM 相关行为无法在没有浏览器环境时用 Vitest 直接验证，发版前按此清单手动过一遍（把根目录 `main.js`、`manifest.json`、`styles.css` 复制到测试库插件目录后重载）：
+纯函数交互逻辑由 `pnpm test` 覆盖（`tests/interactions.test.ts`）。发版前先通过 `pnpm run release:check`（构建、测试、ESLint、CSS lint 与 Obsidian 审核七类静态检查，详见 `docs/release-checklist.md`）。以下 DOM 相关行为无法在没有浏览器环境时用 Vitest 直接验证，发版前按此清单手动过一遍（把根目录 `main.js`、`manifest.json`、`styles.css` 复制到测试库插件目录后重载）：
 
 ## 颜色弹层
 - 点击背景色 / 边框色色块弹出色板，选择色板颜色后色块与十六进制值更新并自动关闭

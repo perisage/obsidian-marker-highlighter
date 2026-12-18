@@ -106,8 +106,9 @@ Open **Settings → Community plugins → Browse**, search for **Marker Highligh
 pnpm install        # install dependencies
 pnpm run dev        # rebuild main.js on change
 pnpm run build      # type-check and production bundle
-pnpm run lint       # ESLint with eslint-plugin-obsidianmd
+pnpm run lint       # ESLint with eslint-plugin-obsidianmd + Obsidian CSS lint guard
 pnpm test           # Vitest unit tests
+pnpm run release:check  # full pre-release review gate (see docs/release-checklist.md)
 ```
 
 The project uses Node.js 24.24.0 (`.node-version`) and pnpm 12. See [AGENTS.md](AGENTS.md) for architecture and contribution notes.

@@ -14,7 +14,7 @@
 - 设置页：中英文界面随 Obsidian 语言切换（`src/i18n`，`zh*` → 中文，其余 → 英文；标记名与关键字不翻译）；自定义标记与内置预设分区展示，操作按钮位于各自分区标题内；内置预设默认锁定，可解锁编辑；关键字芯片编辑与名称校验；自定义卡片支持鼠标/触屏拖动排序；`Reset to Defaults` 确认前列出具体影响范围并保留自定义标记；支持复制或下载带版本号的配置 JSON，可通过粘贴 JSON 或选择文件导入，导入前列出新增 / 覆盖 / 移除差异并处理重名与重复关键字冲突；删除有确认与 5 秒 Undo；预设与默认定义不一致时设置页显示一次性可关闭的升级提示并可直达 `Reset to Defaults`；设置页内置匹配测试面板：输入示例文本即时列出命中位置（行/列）、标记、关键字、优先级与区分大小写标记，并提示重复关键字与被更高优先级覆盖的匹配，与编辑器共用 `buildMatcher`/共享扫描器且不写入任何设置；已拆分为 `tab.ts` 外壳、`markers/controller.ts`、`markers/sections.ts`、`markers/editor.ts`、`markers/match-tester.ts`、`markers/drag.ts`、`markers/definitions.ts`、`search.ts`、`controls/` 与 `modals.ts`
 - 设置搜索（Obsidian 1.13+）：声明式定义细分到分区标题（别名包含 Add Marker / Reset to Defaults / Edit Presets）与每个自定义标记、内置预设，并包含独立的 Match tester 定义（索引匹配测试与大小写敏感别名）；索引名称、关键字与中英文别名（概览另含 Export Config / Import Config 及导出导入搜索词）；1.7.2–1.12 走 `display()` 回退
 - 匹配实现要点：启用关键字按较长优先（同长度按配置顺序）获得唯一优先级；默认不区分大小写与区分大小写关键字分别编译为正则流，由共享 `scanMatcherMatches` 合并、去重叠后供编辑区、阅读模式、Marker Tree 与匹配测试器共用；默认整词边界仅对 ASCII `[A-Za-z0-9_]` 生效；不自动补加或去掉冒号
-- 质量现状：`pnpm run build`、`pnpm test`（149 个 Vitest 用例，含核心逻辑、交互纯函数、配置导入导出、Marker Tree 筛选与视图模型/keyed diff、全库索引过滤与缓存计划及生命周期、长笔记与 300 笔记性能基准、匹配测试与大小写敏感、i18n）、`pnpm run lint` 通过（0 errors、0 warnings）；`scripts/check-css.mjs` 已接入 lint，禁止样式使用 `!important`
+- 质量现状：`pnpm run build`、`pnpm test`（153 个 Vitest 用例，含核心逻辑、交互纯函数、配置导入导出、Marker Tree 筛选与视图模型/keyed diff、全库索引过滤与缓存计划及生命周期、长笔记与 300 笔记性能基准、匹配测试与大小写敏感、i18n、CSS lint 守卫）、`pnpm run lint` 通过（0 errors、0 warnings）；`scripts/check-css.mjs` 已接入 lint，禁止 `!important` 及 Obsidian CSS lint 标记为部分支持/不兼容的特性（如 `clip-path`、`:has()`、容器查询等）；`pnpm run release:check` 串联构建、测试、lint 与 `scripts/release-check.mjs`，按 `docs/release-checklist.md` 覆盖 Releases、Network requests、Behavior、CSS lint、Dependencies、Code obfuscation 与 Build verification 七类发版审核检查
 
 ## 设计约束
 
@@ -23,7 +23,7 @@
 - **向后兼容（方案 A）**：`data.json` 仅保留针对已发布 1.14.x 字段的最小转换（`keyword` → `keywords`、`ignoreKeywordWarning` → `ignoredKeywordWarnings`、缺 `name` 时按关键字派生并保证唯一）；不再自动迁移预设列表、不设预设种子版本，也不映射旧 `treeTypeOrder` 键。旧预设需通过 `Reset to Defaults` 应用新列表（保留自定义标记并规避关键字冲突）；新增设置项仍需有默认值。
 - **跨端**：`isDesktopOnly: false`，新交互必须同时在桌面端和移动端可用（拖拽不能只依赖 HTML5 Drag and Drop）。
 - **可访问性**：新控件需有可读标签与合理的触控目标尺寸。
-- **样式审查**：禁止在 `styles.css` 使用 `!important`；通过提高选择器优先级或 CSS 变量覆盖样式（`pnpm run lint` 会检查）。
+- **样式与发版审查**：禁止在 `styles.css` 使用 `!important`，也禁止 Obsidian CSS lint 标记为部分支持/不支持的 CSS 特性（`clip-path`、`:has()`、容器查询、现代视口单位等，完整列表见 `docs/release-checklist.md` 与 `scripts/check-css.mjs`）；通过提高选择器优先级或 CSS 变量覆盖样式。每次发版前必须运行 `pnpm run release:check` 并确保全部通过（覆盖 Releases / Network requests / Behavior / CSS lint / Dependencies / Code obfuscation / Build verification）。
 
 ---
 
@@ -32,6 +32,6 @@
 ## 版本与发布约定
 
 - 新功能通常提升 minor 版本（如 `1.15.0`）；纯修复提升 patch 版本（如 `1.14.2`、`1.15.1`）。
-- 发布流程遵循 `AGENTS.md`：更新 `package.json`、`manifest.json`、`versions.json`，打不带 `v` 前缀的版本 tag，推送后由 GitHub Actions 生成 draft Release，手动 Publish。
+- 发布流程遵循 `AGENTS.md` 与 `docs/release-checklist.md`：更新 `package.json`、`manifest.json`、`versions.json`，运行 `pnpm run release:check` 并确保 0 failed，打不带 `v` 前缀的版本 tag，推送后由 GitHub Actions 生成 draft Release，手动 Publish。
 - 上架后的新版本不需要重新向社区目录提交；目录会自动发现新 Release，但建议发布后在 community.obsidian.md 点击一次 **Check for new releases** 立即触发扫描。
 - 涉及用户可见行为变化时，同步更新 `README.md` 与 `README.zh-CN.md`，并在 Release notes 中说明；破坏性配置变更需写迁移说明。
