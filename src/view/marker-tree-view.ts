@@ -11,6 +11,10 @@ import {
 import { dropIndexFromCenters } from '../core/order';
 import { buildInlineStyle, tagClasses } from '../core/style';
 import { MarkerTreeExpansionState } from '../core/ui-state';
+import {
+	filterMarkerTree,
+	normalizeTreeFilterQuery,
+} from '../core/tree-filter';
 import { refreshLocale, t } from '../i18n';
 import type {
 	CompiledMatcher,
@@ -27,6 +31,10 @@ export class MarkerTreeView extends ItemView {
 	// Headings start collapsed and types start expanded; switching notes
 	// resets the expansion state while refreshes of the same note keep it.
 	private expansion = new MarkerTreeExpansionState();
+	// Filtered results expand headings by default; this state is temporary
+	// and discarded when the filter is cleared so normal expansion returns.
+	private filterExpansion = new MarkerTreeExpansionState(true);
+	private filterQuery = '';
 	private _refreshTimer: number | null = null;
 	private _pendingRefresh = false;
 	private _typeOrder: string[] = [];
@@ -113,6 +121,56 @@ export class MarkerTreeView extends ItemView {
 		setIcon(refreshBtn, 'refresh-cw');
 		refreshBtn.addEventListener('click', () => this.refreshTree());
 
+		const filterBar = this.contentEl.createDiv({ cls: 'marker-tree-filter' });
+		const filterIcon = filterBar.createSpan({ cls: 'marker-tree-filter-icon' });
+		setIcon(filterIcon, 'search');
+		const filterInput = filterBar.createEl('input', {
+			cls: 'marker-tree-filter-input',
+			attr: {
+				type: 'search',
+				placeholder: t('tree.filterPlaceholder'),
+				'aria-label': t('tree.filterAria'),
+				spellcheck: 'false',
+				autocomplete: 'off',
+				enterkeyhint: 'search',
+			},
+		});
+		filterInput.value = this.filterQuery;
+		const clearBtn = filterBar.createEl('button', {
+			cls: 'marker-tree-filter-clear',
+			attr: {
+				type: 'button',
+				'aria-label': t('tree.filterClear'),
+				title: t('tree.filterClear'),
+			},
+		});
+		setIcon(clearBtn, 'x');
+		clearBtn.hidden = this.filterQuery.length === 0;
+		const applyFilter = (): void => {
+			const wasActive = normalizeTreeFilterQuery(this.filterQuery) !== '';
+			this.filterQuery = filterInput.value;
+			const isActive = normalizeTreeFilterQuery(this.filterQuery) !== '';
+			clearBtn.hidden = this.filterQuery.length === 0;
+			if (isActive !== wasActive) {
+				this.filterExpansion = new MarkerTreeExpansionState(true);
+			}
+			this.listEl.scrollTop = 0;
+			this.refreshTree();
+		};
+		filterInput.addEventListener('input', applyFilter);
+		filterInput.addEventListener('keydown', (event) => {
+			if (event.key !== 'Escape' || !filterInput.value) return;
+			event.preventDefault();
+			event.stopPropagation();
+			filterInput.value = '';
+			applyFilter();
+		});
+		clearBtn.addEventListener('click', () => {
+			filterInput.value = '';
+			applyFilter();
+			filterInput.focus();
+		});
+
 		this.listEl = this.contentEl.createDiv({ cls: 'marker-tree-list' });
 		this._statusEl = this.contentEl.createDiv({
 			cls: 'marker-tree-sr-status',
@@ -172,6 +230,12 @@ export class MarkerTreeView extends ItemView {
 		return settings && settings.treeMode === 'type' ? 'type' : 'heading';
 	}
 
+	private activeExpansion(): MarkerTreeExpansionState {
+		return normalizeTreeFilterQuery(this.filterQuery)
+			? this.filterExpansion
+			: this.expansion;
+	}
+
 	private syncModeButtons(): void {
 		if (!this.modeButtons) return;
 		const mode = this.getGroupMode();
@@ -212,6 +276,7 @@ export class MarkerTreeView extends ItemView {
 
 		if (this.expansion.syncPath(path)) {
 			this._typeOrder = [];
+			this.filterExpansion = new MarkerTreeExpansionState(true);
 		}
 
 		if (!view || !file) {
@@ -235,15 +300,27 @@ export class MarkerTreeView extends ItemView {
 				: view.editor
 					? view.editor.getValue()
 					: '';
-		const tree: MarkerTreeScan = collectMarkersFromText(text, compiled);
-		this.countEl.setText(String(tree.total));
+		const source: MarkerTreeScan = collectMarkersFromText(text, compiled);
+		const filterActive = normalizeTreeFilterQuery(this.filterQuery) !== '';
+		const tree: MarkerTreeScan = filterMarkerTree(
+			source,
+			this.filterQuery
+		);
+		this.countEl.setText(
+			filterActive ? `${tree.total}/${source.total}` : String(tree.total)
+		);
 
-		if (tree.total === 0) {
+		if (source.total === 0) {
 			this.renderEmpty(t('tree.noMarkersInNote'), MARKER_TREE_ICON);
+			return;
+		}
+		if (tree.total === 0) {
+			this.renderEmpty(t('tree.filterNoMatches'), 'search-x');
 			return;
 		}
 
 		this.listEl.empty();
+		const expansion = this.activeExpansion();
 		const root = this.listEl.createDiv({
 			cls: 'marker-tree-node marker-tree-root-node',
 		});
@@ -251,7 +328,7 @@ export class MarkerTreeView extends ItemView {
 		const rootRow = root.createDiv({ cls: 'marker-tree-row marker-tree-root-row' });
 		const rootChevron = rootRow.createSpan({ cls: 'marker-tree-chevron' });
 		setIcon(rootChevron, 'chevron-right');
-		if (this.expansion.rootExpanded) rootChevron.addClass('is-expanded');
+		if (expansion.rootExpanded) rootChevron.addClass('is-expanded');
 		const fileIcon = rootRow.createSpan({ cls: 'marker-tree-file-icon' });
 		setIcon(fileIcon, 'file-text');
 		rootRow.createSpan({
@@ -261,11 +338,11 @@ export class MarkerTreeView extends ItemView {
 		});
 		rootRow.createSpan({ cls: 'marker-tree-badge', text: String(tree.total) });
 		rootRow.addEventListener('click', () => {
-			this.expansion.toggleRoot();
+			expansion.toggleRoot();
 			this.refreshTree();
 		});
 
-		if (!this.expansion.rootExpanded) return;
+		if (!expansion.rootExpanded) return;
 
 		const groupsEl = root.createDiv({ cls: 'marker-tree-children' });
 
@@ -279,7 +356,7 @@ export class MarkerTreeView extends ItemView {
 			const groupEl = groupsEl.createDiv({
 				cls: 'marker-tree-node marker-tree-heading-group',
 			});
-			const expanded = this.expansion.isHeadingExpanded(group.key);
+			const expanded = expansion.isHeadingExpanded(group.key);
 
 			const headingRow = groupEl.createDiv({
 				cls: 'marker-tree-row marker-tree-heading-row',
@@ -308,7 +385,7 @@ export class MarkerTreeView extends ItemView {
 				text: String(group.items.length),
 			});
 			headingRow.addEventListener('click', () => {
-				this.expansion.toggleHeading(group.key);
+				expansion.toggleHeading(group.key);
 				this.refreshTree();
 			});
 
@@ -328,6 +405,7 @@ export class MarkerTreeView extends ItemView {
 		tree: MarkerTreeScan,
 		compiled: CompiledMatcher
 	): void {
+		const expansion = this.activeExpansion();
 		const savedOrder = this.plugin.settings
 			? this.plugin.settings.treeTypeOrder
 			: [];
@@ -339,7 +417,7 @@ export class MarkerTreeView extends ItemView {
 		this._typeGroupEls.clear();
 
 		for (const group of typeGroups) {
-			const expanded = this.expansion.isTypeExpanded(group.key);
+			const expanded = expansion.isTypeExpanded(group.key);
 			const groupEl = groupsEl.createDiv({
 				cls: 'marker-tree-node marker-tree-type-group',
 			});
@@ -384,7 +462,7 @@ export class MarkerTreeView extends ItemView {
 			});
 			toggle.addEventListener('click', (event) => {
 				event.stopPropagation();
-				this.expansion.toggleType(group.key);
+				expansion.toggleType(group.key);
 				const scrollTop = this.listEl.scrollTop;
 				this.refreshTree();
 				this.listEl.scrollTop = scrollTop;

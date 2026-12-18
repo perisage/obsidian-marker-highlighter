@@ -191,6 +191,17 @@ describe('collapse state', () => {
 		expect(state.syncPath(null)).toBe(true);
 		expect(state.isHeadingExpanded('h2')).toBe(false);
 	});
+
+	it('supports a headings-expanded default for filtered views', () => {
+		const state = new MarkerTreeExpansionState(true);
+		expect(state.isHeadingExpanded('h1')).toBe(true);
+		expect(state.isHeadingExpanded('h2')).toBe(true);
+		state.toggleHeading('h1');
+		expect(state.isHeadingExpanded('h1')).toBe(false);
+		expect(state.isHeadingExpanded('h2')).toBe(true);
+		state.toggleHeading('h1');
+		expect(state.isHeadingExpanded('h1')).toBe(true);
+	});
 });
 
 describe('color popover dismissal', () => {

@@ -21,22 +21,28 @@ export function toggleFlag<T extends string>(
 }
 
 /**
- * Collapse/expand state for Marker Tree groups. Headings start collapsed,
- * types start expanded and the root starts expanded; switching to another
- * note (or leaving the editor) resets all of it while refreshing the same
- * note keeps every expansion choice.
+ * Collapse/expand state for Marker Tree groups. Headings start collapsed
+ * (or expanded when `headingsExpandedByDefault` is true, used while a filter
+ * is active), types start expanded and the root starts expanded; switching to
+ * another note (or leaving the editor) resets all of it while refreshing the
+ * same note keeps every expansion choice.
  */
 export class MarkerTreeExpansionState {
 	private path: string | null = null;
-	private expandedHeadings = new Set<string>();
+	private toggledHeadings = new Set<string>();
 	private collapsedTypes = new Set<string>();
 	private rootOpen = true;
+	private readonly headingsExpandedByDefault: boolean;
+
+	constructor(headingsExpandedByDefault = false) {
+		this.headingsExpandedByDefault = headingsExpandedByDefault;
+	}
 
 	/** Returns true when the path changed and all state was reset. */
 	syncPath(path: string | null): boolean {
 		if (this.path === path) return false;
 		this.path = path;
-		this.expandedHeadings.clear();
+		this.toggledHeadings.clear();
 		this.collapsedTypes.clear();
 		this.rootOpen = true;
 		return true;
@@ -51,11 +57,12 @@ export class MarkerTreeExpansionState {
 	}
 
 	isHeadingExpanded(key: string): boolean {
-		return this.expandedHeadings.has(key);
+		const toggled = this.toggledHeadings.has(key);
+		return this.headingsExpandedByDefault ? !toggled : toggled;
 	}
 
 	toggleHeading(key: string): void {
-		toggleSetMember(this.expandedHeadings, key);
+		toggleSetMember(this.toggledHeadings, key);
 	}
 
 	isTypeExpanded(key: string): boolean {

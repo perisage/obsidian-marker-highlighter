@@ -57,6 +57,7 @@ import {
 	normalizeScope,
 	normalizeStyle,
 } from '../src/core/style';
+import { filterMarkerTree } from '../src/core/tree-filter';
 import type { MarkerItem } from '../src/core/types';
 
 function matches(compiled: ReturnType<typeof buildMatcher>, text: string): string[] {
@@ -1069,6 +1070,69 @@ describe('Marker Tree collection and grouping', () => {
 		expect(moveTypeKeyToEdge(order, 'TODO', 'top')).toEqual(order);
 		expect(moveTypeKeyToEdge(order, 'WIP', 'bottom')).toEqual(order);
 		expect(moveTypeKeyToEdge(order, 'MISSING', 'top')).toEqual(order);
+	});
+
+	it('filters markers by marker type or keyword and keeps original order', () => {
+		const compiled = buildMatcher({ items: defaultItems() });
+		const tree = collectMarkersFromText(
+			'# Work\nTODO: one\nFIXME: two\nWIP: three\n# Notes\nNOTE: four\nTODO: five\n',
+			compiled
+		);
+		expect(tree.total).toBe(5);
+
+		const byKeyword = filterMarkerTree(tree, '  TODO ');
+		expect(byKeyword.total).toBe(2);
+		expect(byKeyword.groups.map((group) => group.text)).toEqual([
+			'Work',
+			'Notes',
+		]);
+		expect(
+			byKeyword.groups[0]?.items.map((item) => item.matched)
+		).toEqual(['TODO:']);
+		expect(
+			byKeyword.groups[1]?.items.map((item) => item.matched)
+		).toEqual(['TODO:']);
+
+		// The marker type name (TASK) matches all of its keyword occurrences.
+		const taskLines = filterMarkerTree(tree, 'task').groups.flatMap(
+			(group) => group.items.map((item) => item.line)
+		);
+		expect(taskLines).toEqual([1, 6]);
+		expect(
+			filterMarkerTree(tree, 'fix').groups.map((group) => group.text)
+		).toEqual(['Work']);
+
+		// The original scan stays intact; empty queries return it unchanged.
+		expect(tree.total).toBe(5);
+		expect(filterMarkerTree(tree, '   ')).toBe(tree);
+		expect(filterMarkerTree(tree, '')).toBe(tree);
+		expect(filterMarkerTree(tree, 'missing')).toEqual({
+			groups: [],
+			total: 0,
+		});
+	});
+
+	it('filters non-ASCII keywords and preserves saved type order', () => {
+		const chinese = customItem({ name: '待办', keywords: ['待办:'] });
+		const compiled = buildMatcher({ items: [...defaultItems(), chinese] });
+		const tree = collectMarkersFromText('待办: 中文\nWIP: a\nTODO: b\n', compiled);
+		const byKeyword = filterMarkerTree(tree, '待办');
+		expect(byKeyword.total).toBe(1);
+		expect(byKeyword.groups[0]?.items[0]?.matched).toBe('待办:');
+
+		const byColon = filterMarkerTree(tree, ':');
+		expect(
+			groupMarkersByType(byColon, compiled, ['待办', 'WIP', 'TASK']).map(
+				(group) => group.key
+			)
+		).toEqual(['待办', 'WIP', 'TASK']);
+		const grouped = groupMarkersByType(
+			filterMarkerTree(tree, 'wip'),
+			compiled,
+			['待办', 'WIP', 'TASK']
+		);
+		expect(grouped.map((group) => group.key)).toEqual(['WIP']);
+		expect(grouped[0]?.items.map((item) => item.matched)).toEqual(['WIP:']);
 	});
 });
 
