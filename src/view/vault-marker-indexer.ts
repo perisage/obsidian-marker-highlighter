@@ -1,17 +1,20 @@
-import { MarkdownView, getAllTags } from 'obsidian';
-import type { TFile } from 'obsidian';
+import { MarkdownView, TFile, getAllTags } from 'obsidian';
 import { collectMarkersFromText } from '../core/collect';
 import {
 	VaultScanCache,
 	normalizeVaultTags,
 	planVaultRescan,
+	vaultScansEqual,
 } from '../core/vault-index';
 import type { VaultMarkerEntry } from '../core/vault-index';
+import type { CompiledMatcher } from '../core/types';
 import type MarkerHighlighterPlugin from '../main';
 
 export interface VaultIndexerCallbacks {
 	/** Called while scanning and once when a scan pass finishes. */
 	onProgress(done: number, total: number, finished: boolean): void;
+	/** Called when an incremental pass actually changed cached vault data. */
+	onDataChanged(): void;
 }
 
 const SLICE_BUDGET_MS = 8;
@@ -19,13 +22,17 @@ const SLICE_BUDGET_MS = 8;
 /**
  * On-demand, time-sliced vault scanner backing the Marker Tree's Vault scope.
  * Files are read in small batches with cachedRead, yielding to the UI thread
- * between slices. Results are cached per path until invalidated by vault or
- * metadata changes; switching scopes cancels an in-flight scan without
- * discarding files already scanned.
+ * between slices. Results are cached per path and content changes never
+ * invalidate blindly: the changed note is rescanned alone and its cache entry
+ * is replaced (and views notified) only when its marker result actually
+ * differs from the cached scan.
  */
 export class VaultMarkerIndexer {
 	private cache = new VaultScanCache();
-	private dirty = new Set<string>();
+	/** Paths whose content may have changed and needs a marker comparison. */
+	private dirtyContent = new Set<string>();
+	/** Cached paths whose tags were read before metadata was available. */
+	private pendingTags = new Set<string>();
 	private generation = 0;
 	private scanning = false;
 	private destroyed = false;
@@ -52,35 +59,120 @@ export class VaultMarkerIndexer {
 		return this.cache.sortedEntries();
 	}
 
-	markDirty(path: string): void {
-		if (path) this.dirty.add(path);
+	/** Queue a note whose content may have changed for single-note revalidation. */
+	onFileModified(path: string): void {
+		if (path) this.dirtyContent.add(path);
 	}
 
-	markAllDirty(): void {
-		for (const path of this.cache.keys()) this.dirty.add(path);
+	/** Track a newly created note and keep the known vault file count current. */
+	onFileCreated(path: string): void {
+		if (!path) return;
+		this.dirtyContent.add(path);
+		if (this.fileCount >= 0) this.fileCount++;
 	}
 
-	removePath(path: string): void {
+	/**
+	 * Drop a deleted note. Returns true when it was visible in the tree so
+	 * callers only re-render when the vault view actually changed.
+	 */
+	removePath(path: string): boolean {
+		const entry = this.cache.get(path);
+		const visible = Boolean(entry && entry.scan.total > 0);
 		this.cache.remove(path);
-		this.dirty.delete(path);
+		this.dirtyContent.delete(path);
+		this.pendingTags.delete(path);
+		if (this.fileCount > 0) this.fileCount--;
+		return visible;
 	}
 
-	renamePath(oldPath: string, newPath: string): void {
+	/**
+	 * Move a cached note to its new path without rescanning its content.
+	 * Returns true when the renamed entry had markers (its path/folder row
+	 * changed, so views need to refresh).
+	 */
+	renamePath(oldPath: string, newPath: string): boolean {
+		if (!oldPath || !newPath || oldPath === newPath) return false;
+		const entry = this.cache.get(oldPath);
+		const visible = Boolean(entry && entry.scan.total > 0);
+		const hadDirty = this.dirtyContent.delete(oldPath);
+		const hadPending = this.pendingTags.delete(oldPath);
+		this.dirtyContent.delete(newPath);
+		this.pendingTags.delete(newPath);
 		this.cache.remove(oldPath);
-		this.dirty.delete(oldPath);
-		if (newPath) this.dirty.add(newPath);
+		if (entry) this.cache.set({ ...entry, path: newPath });
+		if (hadDirty) this.dirtyContent.add(newPath);
+		if (hadPending) this.pendingTags.add(newPath);
+		return visible;
+	}
+
+	/**
+	 * Reconcile one cached note's tags with the metadata cache. This never
+	 * touches marker scans: tags only affect filters and facets. Returns true
+	 * when a visible (marker-bearing) entry changed.
+	 */
+	syncTagsForPath(path: string): boolean {
+		if (this.destroyed) return false;
+		const entry = this.cache.get(path);
+		if (!entry) return false;
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) return false;
+		const metadata = this.app.metadataCache.getFileCache(file);
+		if (!metadata) {
+			this.pendingTags.add(path);
+			return false;
+		}
+		this.pendingTags.delete(path);
+		const changed = this.cache.updateTags(
+			path,
+			getAllTags(metadata) ?? []
+		);
+		return changed && entry.scan.total > 0;
+	}
+
+	/**
+	 * Retry tag reads for cached notes that were scanned before their metadata
+	 * resolved. Only these pending paths are touched; returns true when a
+	 * visible entry's tags changed.
+	 */
+	syncPendingTags(): boolean {
+		if (this.destroyed || this.pendingTags.size === 0) return false;
+		let visibleChanged = false;
+		for (const path of Array.from(this.pendingTags)) {
+			const entry = this.cache.get(path);
+			if (!entry) {
+				this.pendingTags.delete(path);
+				continue;
+			}
+			const file = this.app.vault.getAbstractFileByPath(path);
+			if (!(file instanceof TFile)) {
+				this.pendingTags.delete(path);
+				continue;
+			}
+			const metadata = this.app.metadataCache.getFileCache(file);
+			if (!metadata) continue;
+			this.pendingTags.delete(path);
+			if (
+				this.cache.updateTags(path, getAllTags(metadata) ?? []) &&
+				entry.scan.total > 0
+			) {
+				visibleChanged = true;
+			}
+		}
+		return visibleChanged;
 	}
 
 	clear(): void {
 		this.cache.clear();
-		this.dirty.clear();
+		this.dirtyContent.clear();
+		this.pendingTags.clear();
 	}
 
 	/** Drop all cached results and rescan the whole vault. */
 	refresh(force = false): void {
 		if (force) {
 			this.cache.clear();
-			this.dirty.clear();
+			this.dirtyContent.clear();
+			this.pendingTags.clear();
 			this.generation++;
 			this.scanning = false;
 		}
@@ -100,17 +192,23 @@ export class VaultMarkerIndexer {
 		this.scanning = false;
 	}
 
-	/** Scan missing, stale or dirty files; no-op while a scan is running. */
+	/**
+	 * Scan missing or matcher-stale notes (bulk, with progress) and revalidate
+	 * dirty cached notes one by one (silent, update only on marker change).
+	 */
 	async ensureIndexed(): Promise<void> {
 		if (this.destroyed || this.scanning) return;
 		const token = ++this.generation;
 		this.scanning = true;
 		try {
+			let bulkState: { done: number; total: number } | null = null;
+			let incrementalChanged = false;
 			while (this.generation === token && !this.destroyed) {
 				const compiled = this.plugin.runtime.compiled;
 				if (!compiled || !compiled.entries.length) {
 					this.cache.clear();
-					this.dirty.clear();
+					this.dirtyContent.clear();
+					this.pendingTags.clear();
 					this.callbacks.onProgress(0, 0, true);
 					break;
 				}
@@ -121,66 +219,180 @@ export class VaultMarkerIndexer {
 					a.localeCompare(b)
 				);
 				const vaultPathSet = new Set(vaultPaths);
-				for (const path of Array.from(this.dirty)) {
-					if (!vaultPathSet.has(path)) this.dirty.delete(path);
+				for (const path of Array.from(this.dirtyContent)) {
+					if (!vaultPathSet.has(path)) this.dirtyContent.delete(path);
 				}
+				for (const path of Array.from(this.pendingTags)) {
+					if (!vaultPathSet.has(path)) this.pendingTags.delete(path);
+				}
+
 				const plan = planVaultRescan(
 					this.cache,
 					vaultPaths,
-					this.dirty,
+					this.dirtyContent,
 					compiled
 				);
-				for (const path of plan.removePaths) this.cache.remove(path);
-
-				const total = plan.scanPaths.length;
-				if (total === 0) {
-					this.callbacks.onProgress(0, 0, true);
-					break;
+				for (const path of plan.removePaths) {
+					const entry = this.cache.get(path);
+					if (entry && entry.scan.total > 0) incrementalChanged = true;
+					this.cache.remove(path);
+					this.dirtyContent.delete(path);
+					this.pendingTags.delete(path);
 				}
 
-				let done = 0;
-				let sliceStart = Date.now();
-				this.callbacks.onProgress(0, total, false);
+				const bulkPaths: string[] = [];
+				const revalidatePaths: string[] = [];
 				for (const path of plan.scanPaths) {
-					if (this.generation !== token || this.destroyed) return;
-					// Clear the dirty flag before reading; changes arriving while
-					// this file is read re-mark it for a follow-up pass.
-					this.dirty.delete(path);
-					const file = fileByPath.get(path);
-					if (file) {
-						try {
-							const text = await this.readText(file);
-							if (this.generation !== token || this.destroyed) return;
-							const scan = collectMarkersFromText(text, compiled);
-							const tags = this.readTags(file);
-							this.cache.set({ path, compiled, scan, tags });
-						} catch (error) {
-							if (this.generation !== token || this.destroyed) return;
-							console.error(
-								'Marker Highlighter: failed to scan vault note',
-								error
-							);
-						}
-					}
-					done++;
-					if (Date.now() - sliceStart >= SLICE_BUDGET_MS) {
-						this.callbacks.onProgress(done, total, false);
-						await this.yieldToMain();
-						sliceStart = Date.now();
-					} else if (done % 20 === 0) {
-						this.callbacks.onProgress(done, total, false);
+					const entry = this.cache.get(path);
+					if (!entry || entry.compiled !== compiled) {
+						bulkPaths.push(path);
+					} else {
+						revalidatePaths.push(path);
 					}
 				}
-				if (this.generation !== token || this.destroyed) return;
-				if (this.dirty.size > 0) continue;
-				// Marker settings changed mid-scan: loop with the new matcher.
+
+				if (revalidatePaths.length > 0) {
+					const changed = await this.revalidatePaths(
+						revalidatePaths,
+						fileByPath,
+						compiled,
+						token
+					);
+					if (this.generation !== token || this.destroyed) return;
+					if (changed) incrementalChanged = true;
+				}
+				if (bulkPaths.length > 0) {
+					const state = await this.scanBulkPaths(
+						bulkPaths,
+						fileByPath,
+						compiled,
+						token
+					);
+					if (this.generation !== token || this.destroyed) return;
+					bulkState = state;
+				}
+
+				if (this.dirtyContent.size > 0) continue;
 				if (this.plugin.runtime.compiled !== compiled) continue;
-				this.callbacks.onProgress(done, total, true);
+				if (bulkState) {
+					this.callbacks.onProgress(
+						bulkState.done,
+						bulkState.total,
+						true
+					);
+				} else if (incrementalChanged) {
+					this.callbacks.onDataChanged();
+				}
 				break;
 			}
 		} finally {
 			if (this.generation === token) this.scanning = false;
 		}
+	}
+
+	private async scanBulkPaths(
+		paths: string[],
+		fileByPath: Map<string, TFile>,
+		compiled: CompiledMatcher,
+		token: number
+	): Promise<{ done: number; total: number }> {
+		const total = paths.length;
+		let done = 0;
+		let sliceStart = Date.now();
+		this.callbacks.onProgress(0, total, false);
+		for (const path of paths) {
+			if (this.generation !== token || this.destroyed) {
+				return { done, total };
+			}
+			// Clear the dirty flag before reading; changes arriving while
+			// this file is read re-mark it for a follow-up pass.
+			this.dirtyContent.delete(path);
+			const file = fileByPath.get(path);
+			if (file) {
+				try {
+					const text = await this.readText(file);
+					if (this.generation !== token || this.destroyed) {
+						return { done, total };
+					}
+					const scan = collectMarkersFromText(text, compiled);
+					this.cache.set({
+						path,
+						compiled,
+						scan,
+						tags: this.readTagsForFile(file, path),
+					});
+				} catch (error) {
+					if (this.generation !== token || this.destroyed) {
+						return { done, total };
+					}
+					console.error(
+						'Marker Highlighter: failed to scan vault note',
+						error
+					);
+				}
+			}
+			done++;
+			if (Date.now() - sliceStart >= SLICE_BUDGET_MS) {
+				this.callbacks.onProgress(done, total, false);
+				await this.yieldToMain();
+				sliceStart = Date.now();
+			} else if (done % 20 === 0) {
+				this.callbacks.onProgress(done, total, false);
+			}
+		}
+		return { done, total };
+	}
+
+	private async revalidatePaths(
+		paths: string[],
+		fileByPath: Map<string, TFile>,
+		compiled: CompiledMatcher,
+		token: number
+	): Promise<boolean> {
+		let changed = false;
+		let sliceStart = Date.now();
+		for (const path of paths) {
+			if (this.generation !== token || this.destroyed) return changed;
+			this.dirtyContent.delete(path);
+			const file = fileByPath.get(path);
+			if (!file) continue;
+			try {
+				const text = await this.readText(file);
+				if (this.generation !== token || this.destroyed) {
+					// Cancelled mid-read: keep the path queued for the next pass so
+					// the cached entry is never left stale.
+					this.dirtyContent.add(path);
+					return changed;
+				}
+				const entry = this.cache.get(path);
+				// A delete/rename may have removed the entry while reading.
+				if (!entry) continue;
+				const scan = collectMarkersFromText(text, compiled);
+				if (!vaultScansEqual(entry.scan, scan)) {
+					this.cache.set({
+						path,
+						compiled,
+						scan,
+						tags: this.readTagsForFile(file, path),
+					});
+					changed = true;
+				}
+			} catch (error) {
+				if (this.generation !== token || this.destroyed) {
+					this.dirtyContent.add(path);
+					return changed;
+				}
+				console.error(
+					'Marker Highlighter: failed to scan vault note',
+					error
+				);
+			}
+			if (Date.now() - sliceStart >= SLICE_BUDGET_MS) {
+				await this.yieldToMain();
+				sliceStart = Date.now();
+			}
+		}
+		return changed;
 	}
 
 	private async readText(file: TFile): Promise<string> {
@@ -195,9 +407,14 @@ export class VaultMarkerIndexer {
 		return this.app.vault.cachedRead(file);
 	}
 
-	private readTags(file: TFile): string[] {
-		const cache = this.app.metadataCache.getFileCache(file);
-		return normalizeVaultTags(cache ? getAllTags(cache) ?? [] : []);
+	private readTagsForFile(file: TFile, path: string): string[] {
+		const metadata = this.app.metadataCache.getFileCache(file);
+		if (!metadata) {
+			this.pendingTags.add(path);
+			return [];
+		}
+		this.pendingTags.delete(path);
+		return normalizeVaultTags(getAllTags(metadata) ?? []);
 	}
 
 	private yieldToMain(): Promise<void> {

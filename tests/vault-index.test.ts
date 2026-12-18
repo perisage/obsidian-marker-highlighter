@@ -13,6 +13,7 @@ import {
 	planVaultRescan,
 	topLevelFolderOfPath,
 	totalVaultMarkers,
+	vaultScansEqual,
 } from '../src/core/vault-index';
 import type { VaultMarkerEntry } from '../src/core/vault-index';
 import type { CompiledMatcher } from '../src/core/types';
@@ -292,5 +293,58 @@ describe('vault scan cache and rescan planning', () => {
 		expect(cache.size).toBe(1);
 		cache.clear();
 		expect(cache.values()).toEqual([]);
+	});
+
+	it('detects whether a note scan changed its markers or positions', () => {
+		const compiled = makeCompiled();
+		const base = collectMarkersFromText('Intro\nTODO: alpha\nBody', compiled);
+		expect(vaultScansEqual(base, base)).toBe(true);
+		expect(
+			vaultScansEqual(
+				base,
+				collectMarkersFromText('Intro\nTODO: alpha\nBody changed', compiled)
+			)
+		).toBe(true);
+		expect(
+			vaultScansEqual(
+				base,
+				collectMarkersFromText('Intro\nTODO: alpha edited\nBody', compiled)
+			)
+		).toBe(false);
+		expect(
+			vaultScansEqual(
+				base,
+				collectMarkersFromText('New line\nIntro\nTODO: alpha\nBody', compiled)
+			)
+		).toBe(false);
+		expect(
+			vaultScansEqual(
+				base,
+				collectMarkersFromText('Intro\nTODO: alpha\nFIXME: beta', compiled)
+			)
+		).toBe(false);
+	});
+
+	it('updates cached tags in place without dirtying marker scans', () => {
+		const compiled = makeCompiled();
+		const cache = new VaultScanCache();
+		cache.set(entry('a.md', 'TODO: a', compiled, ['old']));
+		cache.set(entry('b.md', 'TODO: b', compiled, ['keep']));
+		const scanBefore = cache.get('a.md')?.scan;
+		const compiledBefore = cache.get('a.md')?.compiled;
+
+		expect(cache.updateTags('a.md', ['#New', 'new'])).toBe(true);
+		const updated = cache.get('a.md');
+		expect(updated?.tags).toEqual(['new']);
+		expect(updated?.scan).toBe(scanBefore);
+		expect(updated?.compiled).toBe(compiledBefore);
+		expect(cache.get('b.md')?.tags).toEqual(['keep']);
+
+		expect(cache.updateTags('a.md', ['new'])).toBe(false);
+		expect(cache.updateTags('missing.md', ['x'])).toBe(false);
+
+		const plan = planVaultRescan(cache, ['a.md', 'b.md'], [], compiled);
+		expect(plan.scanPaths).toEqual([]);
+		expect(plan.removePaths).toEqual([]);
 	});
 });

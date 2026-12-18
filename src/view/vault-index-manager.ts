@@ -13,11 +13,16 @@ export type VaultProgressListener = (
 	finished: boolean
 ) => void;
 
+export type VaultDataListener = () => void;
+
 interface VaultScanState {
 	done: number;
 	total: number;
 	finished: boolean;
 }
+
+/** Debounce before revalidating edited notes while a Vault view is active. */
+const REVALIDATE_DELAY_MS = 250;
 
 /**
  * Plugin-owned vault index shared by every Marker Tree view.
@@ -32,10 +37,12 @@ export class VaultIndexManager {
 	private indexer: VaultMarkerIndexer | null = null;
 	private readonly lifecycle: VaultIndexLifecycle;
 	private readonly listeners = new Set<VaultProgressListener>();
+	private readonly dataListeners = new Set<VaultDataListener>();
 	private readonly openViews = new Set<object>();
 	private readonly vaultConsumers = new Set<object>();
 	private eventCleanups: Array<() => void> = [];
 	private progress: VaultScanState | null = null;
+	private flushTimer: number | null = null;
 	private disposed = false;
 
 	constructor(private plugin: MarkerHighlighterPlugin) {
@@ -62,6 +69,7 @@ export class VaultIndexManager {
 		this.releaseVault(view);
 		this.lifecycle.detachView(view);
 		if (!this.disposed && this.openViews.size === 0) {
+			this.cancelFlush();
 			this.indexer?.cancel();
 		}
 	}
@@ -77,6 +85,7 @@ export class VaultIndexManager {
 	releaseVault(view: object): void {
 		const wasConsumer = this.vaultConsumers.delete(view);
 		if (wasConsumer && this.vaultConsumers.size === 0) {
+			this.cancelFlush();
 			this.indexer?.cancel();
 		}
 	}
@@ -90,6 +99,18 @@ export class VaultIndexManager {
 		}
 		return () => {
 			this.listeners.delete(listener);
+		};
+	}
+
+	/**
+	 * Subscribe to real cache changes (marker results, tags, renames/deletes)
+	 * so views re-render only when vault data relevant to the tree changed.
+	 */
+	subscribeDataChange(listener: VaultDataListener): () => void {
+		if (this.disposed) return () => {};
+		this.dataListeners.add(listener);
+		return () => {
+			this.dataListeners.delete(listener);
 		};
 	}
 
@@ -111,10 +132,12 @@ export class VaultIndexManager {
 	}
 
 	cancel(): void {
+		this.cancelFlush();
 		this.indexer?.cancel();
 	}
 
 	clear(): void {
+		this.cancelFlush();
 		this.indexer?.clear();
 	}
 
@@ -125,6 +148,7 @@ export class VaultIndexManager {
 		this.lifecycle.shutdown();
 		this.disposeIndexer();
 		this.listeners.clear();
+		this.dataListeners.clear();
 		this.openViews.clear();
 		this.vaultConsumers.clear();
 	}
@@ -135,6 +159,7 @@ export class VaultIndexManager {
 		this.indexer = new VaultMarkerIndexer(this.plugin, {
 			onProgress: (done, total, finished) =>
 				this.handleProgress(done, total, finished),
+			onDataChanged: () => this.notifyDataChanged(),
 		});
 		this.lifecycle.markIndexCreated();
 		this.registerMaintenanceEvents();
@@ -153,7 +178,15 @@ export class VaultIndexManager {
 		}
 	}
 
+	private notifyDataChanged(): void {
+		if (this.disposed) return;
+		for (const listener of Array.from(this.dataListeners)) {
+			listener();
+		}
+	}
+
 	private disposeIndexer(): void {
+		this.cancelFlush();
 		for (const cleanup of this.eventCleanups) cleanup();
 		this.eventCleanups = [];
 		const indexer = this.indexer;
@@ -167,32 +200,63 @@ export class VaultIndexManager {
 		return (path || '').toLowerCase().endsWith('.md');
 	}
 
+	private cancelFlush(): void {
+		if (this.flushTimer === null) return;
+		window.clearTimeout(this.flushTimer);
+		this.flushTimer = null;
+	}
+
+	/**
+	 * Revalidate edited notes shortly after typing pauses, but only while a
+	 * view is actually showing Vault scope. With no Vault consumer the paths
+	 * stay queued and are checked on the next Vault visit.
+	 */
+	private scheduleFlush(): void {
+		if (this.disposed || this.vaultConsumers.size === 0) return;
+		this.cancelFlush();
+		this.flushTimer = window.setTimeout(() => {
+			this.flushTimer = null;
+			if (this.disposed || this.vaultConsumers.size === 0) return;
+			void this.ensureIndexed();
+		}, REVALIDATE_DELAY_MS);
+	}
+
 	/** Keep the alive cache dirty from vault/metadata events; never scans. */
 	private registerMaintenanceEvents(): void {
 		if (this.eventCleanups.length > 0) return;
 		const { workspace, vault, metadataCache } = this.plugin.app;
 
-		const editorChange: EventRef = workspace.on('editor-change', () => {
-			const file = this.plugin.getCurrentMarkdownView()?.file;
-			if (file) this.indexer?.markDirty(file.path);
-		});
+		const editorChange: EventRef = workspace.on(
+			'editor-change',
+			(_editor, info) => {
+				const file =
+					info?.file ?? this.plugin.getCurrentMarkdownView()?.file;
+				if (!file) return;
+				this.indexer?.onFileModified(file.path);
+				this.scheduleFlush();
+			}
+		);
 		this.eventCleanups.push(() => workspace.offref(editorChange));
 
 		const modify: EventRef = vault.on('modify', (file) => {
 			if (!this.isMarkdownPath(file.path)) return;
-			this.indexer?.markDirty(file.path);
+			this.indexer?.onFileModified(file.path);
+			this.scheduleFlush();
 		});
 		this.eventCleanups.push(() => vault.offref(modify));
 
 		const create: EventRef = vault.on('create', (file) => {
 			if (!this.isMarkdownPath(file.path)) return;
-			this.indexer?.markDirty(file.path);
+			this.indexer?.onFileCreated(file.path);
+			this.scheduleFlush();
 		});
 		this.eventCleanups.push(() => vault.offref(create));
 
 		const remove: EventRef = vault.on('delete', (file) => {
 			if (!this.isMarkdownPath(file.path)) return;
-			this.indexer?.removePath(file.path);
+			if (this.indexer?.removePath(file.path)) {
+				this.notifyDataChanged();
+			}
 		});
 		this.eventCleanups.push(() => vault.offref(remove));
 
@@ -200,18 +264,25 @@ export class VaultIndexManager {
 			if (!this.isMarkdownPath(file.path) && !this.isMarkdownPath(oldPath)) {
 				return;
 			}
-			this.indexer?.renamePath(oldPath, file.path);
+			if (this.indexer?.renamePath(oldPath, file.path)) {
+				this.notifyDataChanged();
+			}
 		});
 		this.eventCleanups.push(() => vault.offref(rename));
 
+		// Metadata changes never affect marker scans; only tags can change.
 		const metadataChanged: EventRef = metadataCache.on('changed', (file) => {
 			if (!this.isMarkdownPath(file.path)) return;
-			this.indexer?.markDirty(file.path);
+			if (this.indexer?.syncTagsForPath(file.path)) {
+				this.notifyDataChanged();
+			}
 		});
 		this.eventCleanups.push(() => metadataCache.offref(metadataChanged));
 
 		const metadataResolved: EventRef = metadataCache.on('resolved', () => {
-			this.indexer?.markAllDirty();
+			if (this.indexer?.syncPendingTags()) {
+				this.notifyDataChanged();
+			}
 		});
 		this.eventCleanups.push(() => metadataCache.offref(metadataResolved));
 	}

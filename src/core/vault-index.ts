@@ -232,6 +232,24 @@ export class VaultScanCache {
 		return this.entries.size;
 	}
 
+	/**
+	 * Replace a cached note's tags in place. Returns true when they changed;
+	 * marker scan results and other notes stay untouched.
+	 */
+	updateTags(path: string, tags: readonly string[] | null | undefined): boolean {
+		const entry = this.entries.get(path);
+		if (!entry) return false;
+		const next = normalizeVaultTags(tags);
+		if (
+			entry.tags.length === next.length &&
+			entry.tags.every((tag, index) => tag === next[index])
+		) {
+			return false;
+		}
+		this.entries.set(path, { ...entry, tags: next });
+		return true;
+	}
+
 	keys(): string[] {
 		return Array.from(this.entries.keys());
 	}
@@ -250,6 +268,50 @@ export interface VaultRescanPlan {
 	scanPaths: string[];
 	/** Cached paths whose files no longer exist in the vault. */
 	removePaths: string[];
+}
+
+/**
+ * True when two scans describe the same markers at the same positions with
+ * the same headings and summary text. Used to skip cache updates (and UI
+ * refreshes) when an edit did not affect any marker in a note.
+ */
+export function vaultScansEqual(
+	left: MarkerTreeScan,
+	right: MarkerTreeScan
+): boolean {
+	if (left === right) return true;
+	if (left.total !== right.total || left.groups.length !== right.groups.length) {
+		return false;
+	}
+	for (let g = 0; g < left.groups.length; g++) {
+		const leftGroup = left.groups[g]!;
+		const rightGroup = right.groups[g]!;
+		if (
+			leftGroup.key !== rightGroup.key ||
+			leftGroup.level !== rightGroup.level ||
+			leftGroup.text !== rightGroup.text ||
+			leftGroup.line !== rightGroup.line ||
+			leftGroup.items.length !== rightGroup.items.length
+		) {
+			return false;
+		}
+		for (let i = 0; i < leftGroup.items.length; i++) {
+			const leftItem = leftGroup.items[i]!;
+			const rightItem = rightGroup.items[i]!;
+			if (
+				leftItem.line !== rightItem.line ||
+				leftItem.ch !== rightItem.ch ||
+				leftItem.matched !== rightItem.matched ||
+				leftItem.rest !== rightItem.rest ||
+				leftItem.summary !== rightItem.summary ||
+				leftItem.fullLine !== rightItem.fullLine ||
+				leftItem.entry !== rightItem.entry
+			) {
+				return false;
+			}
+		}
+	}
+	return true;
 }
 
 /**
