@@ -367,8 +367,10 @@ describe('enhanced matching modes and scopes', () => {
 			line: 0,
 			ch: 2,
 			matched: 'TODO:',
-			rest: 'indented task',
+			summary: 'indented task',
 		});
+		expect('rest' in item!).toBe(false);
+		expect('fullLine' in item!).toBe(false);
 	});
 });
 
@@ -1394,8 +1396,7 @@ describe('Marker Tree collection and grouping', () => {
 			'TODO:',
 			'FIXME:',
 		]);
-		expect(tree.groups[1]?.items.map((item) => item.rest)).toEqual(['and', 'same line']);
-		expect(tree.groups[1]?.items[0]?.summary).toBe('and');
+		expect(tree.groups[1]?.items.map((item) => item.summary)).toEqual(['and', 'same line']);
 	});
 
 	it('skips markers in quoted fences, indented code and math', () => {

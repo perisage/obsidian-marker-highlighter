@@ -131,10 +131,8 @@ export function collectMarkersFromText(
 				line: i,
 				ch: cur.index,
 				matched: cur.matched,
-				rest,
 				summary: summarizeMarkerRest(rest),
 				entry: cur.entry,
-				fullLine: line.trim(),
 			});
 			total++;
 		}

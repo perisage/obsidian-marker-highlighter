@@ -92,9 +92,7 @@ export function normalizeVaultTags(
 
 function vaultItemTextMatches(item: MarkerTreeItem, needle: string): boolean {
 	if (!needle) return true;
-	return [item.summary, item.rest, item.fullLine].some((field) =>
-		(field || '').toLowerCase().includes(needle)
-	);
+	return item.summary.toLowerCase().includes(needle);
 }
 
 function fileMatchesFolder(folder: string, filterFolder: string): boolean {
@@ -376,9 +374,7 @@ export function vaultScansEqual(
 				leftItem.line !== rightItem.line ||
 				leftItem.ch !== rightItem.ch ||
 				leftItem.matched !== rightItem.matched ||
-				leftItem.rest !== rightItem.rest ||
 				leftItem.summary !== rightItem.summary ||
-				leftItem.fullLine !== rightItem.fullLine ||
 				leftItem.entry !== rightItem.entry
 			) {
 				return false;

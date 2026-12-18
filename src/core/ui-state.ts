@@ -74,17 +74,25 @@ export class MarkerTreeExpansionState {
 	}
 }
 
+export const DEFAULT_EXPANSION_STORE_LIMIT = 100;
+
 /**
  * Per-note Marker Tree expansion states kept for the lifetime of the view.
  * Switching back to a note restores its previous root/heading/type
- * collapse choices; unseen notes start from the default state.
+ * collapse choices; unseen notes start from the default state. States are
+ * evicted least-recently-used once the store exceeds `maxEntries`.
  */
 export class MarkerTreeExpansionStore {
 	private states = new Map<string, MarkerTreeExpansionState>();
 	private readonly headingsExpandedByDefault: boolean;
+	private readonly maxEntries: number;
 
-	constructor(headingsExpandedByDefault = false) {
+	constructor(
+		headingsExpandedByDefault = false,
+		maxEntries = DEFAULT_EXPANSION_STORE_LIMIT
+	) {
 		this.headingsExpandedByDefault = headingsExpandedByDefault;
+		this.maxEntries = Math.max(1, Math.floor(maxEntries));
 	}
 
 	use(path: string | null | undefined): MarkerTreeExpansionState {
@@ -94,11 +102,18 @@ export class MarkerTreeExpansionStore {
 			);
 		}
 		let state = this.states.get(path);
-		if (!state) {
-			state = new MarkerTreeExpansionState(
-				this.headingsExpandedByDefault
-			);
+		if (state) {
+			// Refresh recency so the least-recently-used path is evicted first.
+			this.states.delete(path);
 			this.states.set(path, state);
+			return state;
+		}
+		state = new MarkerTreeExpansionState(this.headingsExpandedByDefault);
+		this.states.set(path, state);
+		while (this.states.size > this.maxEntries) {
+			const oldest = this.states.keys().next().value;
+			if (oldest === undefined) break;
+			this.states.delete(oldest);
 		}
 		return state;
 	}
@@ -106,6 +121,37 @@ export class MarkerTreeExpansionStore {
 	has(path: string): boolean {
 		return this.states.has(path);
 	}
+
+	get size(): number {
+		return this.states.size;
+	}
+}
+
+/**
+ * Whether `view` is still hosted by one of the currently open leaves. Used
+ * to drop stale references to closed Markdown views.
+ */
+export function isViewInLeaves<T>(
+	view: T | null | undefined,
+	leaves: readonly { view: unknown }[]
+): boolean {
+	if (!view) return false;
+	return leaves.some((leaf) => leaf.view === view);
+}
+
+/**
+ * Combine an active-leaf-change payload with the remembered Markdown view:
+ * a newly active Markdown view is remembered; switching to a non-Markdown
+ * leaf keeps the remembered view only while it is still open.
+ */
+export function nextRememberedMarkdownView<T>(
+	remembered: T | null,
+	nextActive: T | null,
+	rememberedStillOpen: boolean
+): T | null {
+	if (nextActive) return nextActive;
+	if (remembered && rememberedStillOpen) return remembered;
+	return null;
 }
 
 interface ContainsNode {

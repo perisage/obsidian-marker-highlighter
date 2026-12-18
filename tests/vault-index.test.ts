@@ -161,6 +161,25 @@ describe('vault marker filtering', () => {
 		expect(rootPath.total).toBe(1);
 	});
 
+	it('matches only the cleaned summary text for marker content', () => {
+		const compiled = makeCompiled();
+		const markdown = entry(
+			'notes/md.md',
+			'TODO: **bold** task',
+			compiled,
+			[]
+		);
+		const plain = entry('notes/plain.md', 'TODO: bold task', compiled, []);
+		// The raw markdown syntax is not cached; only the cleaned summary is.
+		expect(filterVaultEntries([markdown], { query: '**bold**' }).total).toBe(0);
+		expect(
+			filterVaultEntries([markdown, plain], { query: 'BOLD task' }).total
+		).toBe(2);
+		expect(
+			filterVaultEntries([markdown], { query: 'TODO:' }).total
+		).toBe(1);
+	});
+
 	it('combines criteria with AND and drops files without matches', () => {
 		const result = filterVaultEntries(entries, {
 			folder: 'projects',

@@ -9,6 +9,10 @@ import {
 	presetsDifferFromDefaults,
 } from './core/presets';
 import { normalizeItem } from './core/style';
+import {
+	isViewInLeaves,
+	nextRememberedMarkdownView,
+} from './core/ui-state';
 import type {
 	HighlightRuntime,
 	MarkerHighlighterSettings,
@@ -58,9 +62,17 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		this.lastMarkdownView = this.app.workspace.getActiveViewOfType(MarkdownView);
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', (leaf) => {
-				if (leaf && leaf.view instanceof MarkdownView) {
-					this.lastMarkdownView = leaf.view;
-				}
+				const nextActive = leaf && leaf.view instanceof MarkdownView ? leaf.view : null;
+				const remembered = this.lastMarkdownView;
+				const stillOpen = isViewInLeaves(
+					remembered,
+					this.app.workspace.getLeavesOfType('markdown')
+				);
+				this.lastMarkdownView = nextRememberedMarkdownView(
+					remembered,
+					nextActive,
+					stillOpen
+				);
 			})
 		);
 		this.registerEvent(
@@ -253,14 +265,12 @@ export default class MarkerHighlighterPlugin extends Plugin {
 	getCurrentMarkdownView(): MarkdownView | null {
 		const active = this.app.workspace.getActiveViewOfType(MarkdownView);
 		if (active) return active;
+		const leaves = this.app.workspace.getLeavesOfType('markdown');
 		const last = this.lastMarkdownView;
 		if (last && last.file) {
-			const stillOpen = this.app.workspace
-				.getLeavesOfType('markdown')
-				.some((leaf) => leaf.view === last);
-			if (stillOpen) return last;
+			if (isViewInLeaves(last, leaves)) return last;
+			this.lastMarkdownView = null;
 		}
-		const leaves = this.app.workspace.getLeavesOfType('markdown');
 		for (const leaf of leaves) {
 			if (leaf.view instanceof MarkdownView && leaf.view.file) return leaf.view;
 		}

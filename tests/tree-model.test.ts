@@ -7,8 +7,11 @@ import {
 	buildVaultTreeModel,
 } from '../src/core/tree-model';
 import {
+	DEFAULT_EXPANSION_STORE_LIMIT,
 	MarkerTreeExpansionState,
 	MarkerTreeExpansionStore,
+	isViewInLeaves,
+	nextRememberedMarkdownView,
 } from '../src/core/ui-state';
 import {
 	filterVaultEntries,
@@ -138,6 +141,52 @@ describe('per-path expansion store', () => {
 		expect(back.isHeadingExpanded('h1')).toBe(true);
 		expect(back.isTypeExpanded('task')).toBe(false);
 		expect(store.use(null).rootExpanded).toBe(true);
+	});
+
+	it('evicts least-recently-used notes beyond the capacity', () => {
+		const store = new MarkerTreeExpansionStore(false, 2);
+		const a = store.use('a.md');
+		a.toggleRoot();
+		const b = store.use('b.md');
+		b.toggleRoot();
+		// Touching a.md makes b.md the least-recently-used entry.
+		expect(store.use('a.md').rootExpanded).toBe(false);
+		store.use('c.md');
+		expect(store.size).toBe(2);
+		expect(store.has('a.md')).toBe(true);
+		expect(store.has('b.md')).toBe(false);
+		expect(store.has('c.md')).toBe(true);
+		// An evicted note restarts from the default state.
+		expect(store.use('b.md').rootExpanded).toBe(true);
+		expect(store.has('a.md')).toBe(false);
+	});
+
+	it('defaults to a bounded capacity', () => {
+		const store = new MarkerTreeExpansionStore();
+		for (let i = 0; i < DEFAULT_EXPANSION_STORE_LIMIT + 10; i++) {
+			store.use(`note-${i}.md`);
+		}
+		expect(store.size).toBe(DEFAULT_EXPANSION_STORE_LIMIT);
+		expect(store.has('note-0.md')).toBe(false);
+		expect(store.has(`note-${DEFAULT_EXPANSION_STORE_LIMIT + 9}.md`)).toBe(true);
+	});
+});
+
+describe('remembered Markdown view', () => {
+	it('checks whether a view is hosted by an open leaf', () => {
+		const view = { kind: 'markdown' };
+		expect(isViewInLeaves(null, [{ view }])).toBe(false);
+		expect(isViewInLeaves(view, [{ view }])).toBe(true);
+		expect(isViewInLeaves(view, [{ view: { kind: 'other' } }])).toBe(false);
+	});
+
+	it('keeps the remembered view only while it is still open', () => {
+		const active = { kind: 'markdown' };
+		const remembered = { kind: 'remembered' };
+		expect(nextRememberedMarkdownView(remembered, active, false)).toBe(active);
+		expect(nextRememberedMarkdownView(remembered, null, true)).toBe(remembered);
+		expect(nextRememberedMarkdownView(remembered, null, false)).toBeNull();
+		expect(nextRememberedMarkdownView(null, null, true)).toBeNull();
 	});
 });
 

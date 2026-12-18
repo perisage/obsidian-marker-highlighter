@@ -503,7 +503,7 @@ export class MarkerTreeRenderer {
 		row.setAttribute('role', 'button');
 		row.tabIndex = 0;
 		row.dataset.focusKey = `item:${model.key}`;
-		row.title = item.fullLine || `${item.matched} ${item.rest}`.trim();
+		row.title = [item.matched, item.summary].filter(Boolean).join(' ');
 
 		const keyword = this.el(
 			'span',
@@ -517,7 +517,7 @@ export class MarkerTreeRenderer {
 
 		const content = this.el('span', 'marker-tree-content');
 		content.textContent = item.summary || '';
-		if (item.summary) content.title = item.rest || item.summary;
+		if (item.summary) content.title = item.summary;
 		row.appendChild(content);
 
 		const activate = () => this.handlers.onActivateItem(model);

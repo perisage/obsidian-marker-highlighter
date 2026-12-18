@@ -97,10 +97,8 @@ export interface MarkerTreeItem {
 	line: number;
 	ch: number;
 	matched: string;
-	rest: string;
 	summary: string;
 	entry: MatcherEntry;
-	fullLine: string;
 }
 
 export interface MarkerTreeHeadingGroup {
