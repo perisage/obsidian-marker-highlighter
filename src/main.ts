@@ -18,6 +18,7 @@ import { registerMarkerCommands } from './editor/marker-commands';
 import { decorateReadingView } from './editor/reading-view';
 import { refreshLocale, t } from './i18n';
 import { MarkerTreeView } from './view/marker-tree-view';
+import { VaultIndexManager } from './view/vault-index-manager';
 import { MarkerHighlighterSettingTab } from './settings/tab';
 
 interface SavedData {
@@ -31,6 +32,7 @@ interface SavedData {
 export default class MarkerHighlighterPlugin extends Plugin {
 	settings!: MarkerHighlighterSettings;
 	runtime: HighlightRuntime = { compiled: buildMatcher(null) };
+	vaultIndexes!: VaultIndexManager;
 	private lastMarkdownView: MarkdownView | null = null;
 	private _treeReady = false;
 	private _hadTreeLeaf = false;
@@ -41,6 +43,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		await this.loadSettings();
 
 		this.runtime = { compiled: buildMatcher(this.settings) };
+		this.vaultIndexes = new VaultIndexManager(this);
 		this.registerEditorExtension(buildEditorExtension(this.runtime));
 
 		this.registerMarkdownPostProcessor((el) => {
@@ -309,5 +312,6 @@ export default class MarkerHighlighterPlugin extends Plugin {
 	onunload(): void {
 		this._treeReady = false;
 		if (this._refreshTimer) window.clearTimeout(this._refreshTimer);
+		this.vaultIndexes?.dispose();
 	}
 }

@@ -43,7 +43,6 @@ import type {
 import type MarkerHighlighterPlugin from '../main';
 import { MarkerTreeRenderer } from './marker-tree-renderer';
 import type { MarkerTreeRenderHandlers } from './marker-tree-renderer';
-import { VaultMarkerIndexer } from './vault-marker-indexer';
 
 type FocusKind = 'toggle' | 'more';
 type Scope = 'note' | 'vault';
@@ -100,7 +99,7 @@ export class MarkerTreeView extends ItemView {
 	} | null = null;
 	private vaultScanning = false;
 	private vaultScanProgress: VaultScanProgress | null = null;
-	private vaultIndexer!: VaultMarkerIndexer;
+	private unsubscribeVaultProgress: (() => void) | null = null;
 	private renderer!: MarkerTreeRenderer;
 	private modeButtons: {
 		heading: HTMLButtonElement;
@@ -141,6 +140,7 @@ export class MarkerTreeView extends ItemView {
 
 	async onOpen(): Promise<void> {
 		refreshLocale();
+		this.plugin.vaultIndexes.attachView(this);
 		this.contentEl.empty();
 		this.contentEl.addClass('marker-tree-view');
 
@@ -193,7 +193,7 @@ export class MarkerTreeView extends ItemView {
 		setIcon(refreshBtn, 'refresh-cw');
 		refreshBtn.addEventListener('click', () => {
 			if (this.treeScope === 'vault') {
-				this.vaultIndexer.refresh(true);
+				this.plugin.vaultIndexes.refresh(true);
 				this.renderVaultFromCache();
 			} else {
 				this.refreshTree();
@@ -372,10 +372,11 @@ export class MarkerTreeView extends ItemView {
 			isCurrentItem: (key) => key === this.activeItemKey,
 		};
 		this.renderer = new MarkerTreeRenderer(this.listEl, handlers);
-		this.vaultIndexer = new VaultMarkerIndexer(this.plugin, {
-			onProgress: (done, total, finished) =>
-				this.handleVaultProgress(done, total, finished),
-		});
+		this.unsubscribeVaultProgress?.();
+		this.unsubscribeVaultProgress =
+			this.plugin.vaultIndexes.subscribeProgress((done, total, finished) =>
+				this.handleVaultProgress(done, total, finished)
+			);
 
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', () => {
@@ -389,17 +390,12 @@ export class MarkerTreeView extends ItemView {
 		);
 		this.registerEvent(
 			this.app.workspace.on('editor-change', () => {
-				if (this.treeScope === 'vault') {
-					const file = this.plugin.getCurrentMarkdownView()?.file;
-					if (file) this.vaultIndexer.markDirty(file.path);
-				}
 				this.scheduleRefresh(250);
 			})
 		);
 		this.registerEvent(
 			this.app.vault.on('modify', (file) => {
 				if (!this.isMarkdownPath(file.path)) return;
-				this.vaultIndexer.markDirty(file.path);
 				if (this.treeScope === 'vault') {
 					this.scheduleRefresh(300);
 					return;
@@ -413,14 +409,12 @@ export class MarkerTreeView extends ItemView {
 		this.registerEvent(
 			this.app.vault.on('create', (file) => {
 				if (!this.isMarkdownPath(file.path)) return;
-				this.vaultIndexer.markDirty(file.path);
 				if (this.treeScope === 'vault') this.scheduleRefresh(300);
 			})
 		);
 		this.registerEvent(
 			this.app.vault.on('delete', (file) => {
 				if (!this.isMarkdownPath(file.path)) return;
-				this.vaultIndexer.removePath(file.path);
 				if (this.treeScope === 'vault') this.scheduleRefresh(50);
 			})
 		);
@@ -429,14 +423,12 @@ export class MarkerTreeView extends ItemView {
 				if (!this.isMarkdownPath(file.path) && !this.isMarkdownPath(oldPath)) {
 					return;
 				}
-				this.vaultIndexer.renamePath(oldPath, file.path);
 				if (this.treeScope === 'vault') this.scheduleRefresh(150);
 			})
 		);
 		this.registerEvent(
 			this.app.metadataCache.on('changed', (file) => {
 				if (!this.isMarkdownPath(file.path)) return;
-				this.vaultIndexer.markDirty(file.path);
 				if (this.treeScope === 'vault') {
 					this.scheduleRefresh(300);
 					return;
@@ -450,7 +442,6 @@ export class MarkerTreeView extends ItemView {
 		this.registerEvent(
 			this.app.metadataCache.on('resolved', () => {
 				if (this.treeScope !== 'vault') return;
-				this.vaultIndexer.markAllDirty();
 				this.scheduleRefresh(400);
 			})
 		);
@@ -468,7 +459,9 @@ export class MarkerTreeView extends ItemView {
 		this._announceTimer = null;
 		this._typeDragCancel?.();
 		this._typeDragCancel = null;
-		this.vaultIndexer?.destroy();
+		this.unsubscribeVaultProgress?.();
+		this.unsubscribeVaultProgress = null;
+		this.plugin.vaultIndexes.detachView(this);
 	}
 
 	private isMarkdownPath(path: string): boolean {
@@ -579,7 +572,7 @@ export class MarkerTreeView extends ItemView {
 		this.activeItemKey = null;
 		this.renderer?.updateCurrentItem(null);
 		if (scope === 'note') {
-			this.vaultIndexer?.cancel();
+			this.plugin.vaultIndexes.releaseVault(this);
 			this.vaultScanning = false;
 			this.vaultScanProgress = null;
 			if (this._vaultRenderTimer) {
@@ -634,8 +627,8 @@ export class MarkerTreeView extends ItemView {
 				? this.plugin.runtime.compiled
 				: null;
 			if (!compiled || !compiled.entries.length) {
-				this.vaultIndexer.cancel();
-				this.vaultIndexer.clear();
+				this.plugin.vaultIndexes.cancel();
+				this.plugin.vaultIndexes.clear();
 				this.vaultScanning = false;
 				this.vaultScanProgress = null;
 				if (this._vaultRenderTimer) {
@@ -650,7 +643,8 @@ export class MarkerTreeView extends ItemView {
 				});
 				return;
 			}
-			void this.vaultIndexer.ensureIndexed();
+			this.plugin.vaultIndexes.useVault(this);
+			void this.plugin.vaultIndexes.ensureIndexed();
 			this.renderVaultFromCache();
 			return;
 		}
@@ -748,7 +742,7 @@ export class MarkerTreeView extends ItemView {
 			});
 			return;
 		}
-		const entries = this.vaultIndexer.getEntries();
+		const entries = this.plugin.vaultIndexes.getEntries();
 		const facets = collectVaultFacets(entries, compiled);
 		this.syncVaultFilters(facets);
 		const result = filterVaultEntries(entries, {
@@ -759,7 +753,7 @@ export class MarkerTreeView extends ItemView {
 		});
 		const filterActive = this.hasVaultFilters();
 		const allTotal = totalVaultMarkers(entries);
-		const indexedFileCount = this.vaultIndexer.vaultFileCount;
+		const indexedFileCount = this.plugin.vaultIndexes.vaultFileCount;
 		const hasVaultFiles =
 			entries.length > 0 ||
 			(indexedFileCount >= 0
