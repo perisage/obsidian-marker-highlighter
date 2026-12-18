@@ -17,6 +17,18 @@ export interface VaultIndexerCallbacks {
 	onDataChanged(): void;
 }
 
+interface ReconcileResult {
+	complete: boolean;
+	changed: boolean;
+	progress: { done: number; total: number } | null;
+}
+
+interface DirtyFlushResult {
+	changed: boolean;
+	cancelled: boolean;
+	retryAll: boolean;
+}
+
 const SLICE_BUDGET_MS = 8;
 
 /**
@@ -26,6 +38,12 @@ const SLICE_BUDGET_MS = 8;
  * invalidate blindly: the changed note is rescanned alone and its cache entry
  * is replaced (and views notified) only when its marker result actually
  * differs from the cached scan.
+ *
+ * Once the cache has been reconciled against the vault for the current
+ * matcher (`reconciledCompiled`), edits only process queued dirty paths and
+ * never enumerate or sort the vault again. Full reconciliation runs on first
+ * use, matcher changes, forced refreshes, or when a structural event happens
+ * while a reconciliation pass is in flight.
  */
 export class VaultMarkerIndexer {
 	private cache = new VaultScanCache();
@@ -33,6 +51,12 @@ export class VaultMarkerIndexer {
 	private dirtyContent = new Set<string>();
 	/** Cached paths whose tags were read before metadata was available. */
 	private pendingTags = new Set<string>();
+	/** Matcher under which the cache is known to cover every vault note. */
+	private reconciledCompiled: CompiledMatcher | null = null;
+	/** Bumped by vault create/delete/rename to invalidate in-flight snapshots. */
+	private structureRevision = 0;
+	/** Dirty path currently being read, so a rename can requeue its new path. */
+	private inFlightPath: string | null = null;
 	private generation = 0;
 	private scanning = false;
 	private destroyed = false;
@@ -69,6 +93,7 @@ export class VaultMarkerIndexer {
 		if (!path) return;
 		this.dirtyContent.add(path);
 		if (this.fileCount >= 0) this.fileCount++;
+		this.structureRevision++;
 	}
 
 	/**
@@ -82,6 +107,7 @@ export class VaultMarkerIndexer {
 		this.dirtyContent.delete(path);
 		this.pendingTags.delete(path);
 		if (this.fileCount > 0) this.fileCount--;
+		this.structureRevision++;
 		return visible;
 	}
 
@@ -96,12 +122,14 @@ export class VaultMarkerIndexer {
 		const visible = Boolean(entry && entry.scan.total > 0);
 		const hadDirty = this.dirtyContent.delete(oldPath);
 		const hadPending = this.pendingTags.delete(oldPath);
+		const wasInFlight = this.inFlightPath === oldPath;
 		this.dirtyContent.delete(newPath);
 		this.pendingTags.delete(newPath);
 		this.cache.remove(oldPath);
 		if (entry) this.cache.set({ ...entry, path: newPath });
-		if (hadDirty) this.dirtyContent.add(newPath);
+		if (hadDirty || wasInFlight) this.dirtyContent.add(newPath);
 		if (hadPending) this.pendingTags.add(newPath);
+		this.structureRevision++;
 		return visible;
 	}
 
@@ -165,14 +193,13 @@ export class VaultMarkerIndexer {
 		this.cache.clear();
 		this.dirtyContent.clear();
 		this.pendingTags.clear();
+		this.reconciledCompiled = null;
 	}
 
 	/** Drop all cached results and rescan the whole vault. */
 	refresh(force = false): void {
 		if (force) {
-			this.cache.clear();
-			this.dirtyContent.clear();
-			this.pendingTags.clear();
+			this.clear();
 			this.generation++;
 			this.scanning = false;
 		}
@@ -188,111 +215,292 @@ export class VaultMarkerIndexer {
 
 	destroy(): void {
 		this.destroyed = true;
+		this.reconciledCompiled = null;
 		this.generation++;
 		this.scanning = false;
 	}
 
 	/**
-	 * Scan missing or matcher-stale notes (bulk, with progress) and revalidate
-	 * dirty cached notes one by one (silent, update only on marker change).
+	 * Reconcile the cache with the vault until it is complete for the current
+	 * matcher, then flush queued dirty notes through the path-only fast path.
 	 */
 	async ensureIndexed(): Promise<void> {
 		if (this.destroyed || this.scanning) return;
 		const token = ++this.generation;
 		this.scanning = true;
 		try {
-			let bulkState: { done: number; total: number } | null = null;
-			let incrementalChanged = false;
+			let pendingDataChanged = false;
+			let deferredProgress: { done: number; total: number } | null = null;
 			while (this.generation === token && !this.destroyed) {
 				const compiled = this.plugin.runtime.compiled;
 				if (!compiled || !compiled.entries.length) {
 					this.cache.clear();
 					this.dirtyContent.clear();
 					this.pendingTags.clear();
+					this.reconciledCompiled = null;
+					deferredProgress = null;
+					pendingDataChanged = false;
 					this.callbacks.onProgress(0, 0, true);
 					break;
 				}
-				const files = this.app.vault.getMarkdownFiles();
-				this.fileCount = files.length;
-				const fileByPath = new Map(files.map((file) => [file.path, file]));
-				const vaultPaths = Array.from(fileByPath.keys()).sort((a, b) =>
-					a.localeCompare(b)
-				);
-				const vaultPathSet = new Set(vaultPaths);
-				for (const path of Array.from(this.dirtyContent)) {
-					if (!vaultPathSet.has(path)) this.dirtyContent.delete(path);
-				}
-				for (const path of Array.from(this.pendingTags)) {
-					if (!vaultPathSet.has(path)) this.pendingTags.delete(path);
-				}
 
-				const plan = planVaultRescan(
-					this.cache,
-					vaultPaths,
-					this.dirtyContent,
-					compiled
-				);
-				for (const path of plan.removePaths) {
-					const entry = this.cache.get(path);
-					if (entry && entry.scan.total > 0) incrementalChanged = true;
-					this.cache.remove(path);
-					this.dirtyContent.delete(path);
-					this.pendingTags.delete(path);
-				}
-
-				const bulkPaths: string[] = [];
-				const revalidatePaths: string[] = [];
-				for (const path of plan.scanPaths) {
-					const entry = this.cache.get(path);
-					if (!entry || entry.compiled !== compiled) {
-						bulkPaths.push(path);
-					} else {
-						revalidatePaths.push(path);
+				if (this.reconciledCompiled !== compiled) {
+					const result = await this.reconcileAll(compiled, token);
+					if (this.generation !== token || this.destroyed) return;
+					if (this.plugin.runtime.compiled !== compiled) continue;
+					if (!result.complete) continue;
+					this.reconciledCompiled = compiled;
+					if (result.progress) {
+						deferredProgress = result.progress;
+					} else if (result.changed) {
+						pendingDataChanged = true;
 					}
+					if (this.dirtyContent.size > 0) continue;
+					break;
 				}
 
-				if (revalidatePaths.length > 0) {
-					const changed = await this.revalidatePaths(
-						revalidatePaths,
-						fileByPath,
-						compiled,
-						token
-					);
-					if (this.generation !== token || this.destroyed) return;
-					if (changed) incrementalChanged = true;
+				if (this.dirtyContent.size === 0) break;
+				const flush = await this.flushDirty(compiled, token);
+				if (this.generation !== token || this.destroyed) return;
+				if (this.plugin.runtime.compiled !== compiled) {
+					if (flush.changed) pendingDataChanged = true;
+					continue;
 				}
-				if (bulkPaths.length > 0) {
-					const state = await this.scanBulkPaths(
-						bulkPaths,
-						fileByPath,
-						compiled,
-						token
-					);
-					if (this.generation !== token || this.destroyed) return;
-					bulkState = state;
+				if (flush.retryAll) {
+					if (flush.changed) pendingDataChanged = true;
+					this.reconciledCompiled = null;
+					continue;
 				}
-
+				if (flush.changed) pendingDataChanged = true;
 				if (this.dirtyContent.size > 0) continue;
-				if (this.plugin.runtime.compiled !== compiled) continue;
-				if (bulkState) {
-					this.callbacks.onProgress(
-						bulkState.done,
-						bulkState.total,
-						true
-					);
-				} else if (incrementalChanged) {
-					this.callbacks.onDataChanged();
-				}
 				break;
+			}
+
+			if (this.destroyed || this.generation !== token) return;
+			if (deferredProgress) {
+				this.callbacks.onProgress(
+					deferredProgress.done,
+					deferredProgress.total,
+					true
+				);
+			} else if (pendingDataChanged) {
+				this.callbacks.onDataChanged();
 			}
 		} finally {
 			if (this.generation === token) this.scanning = false;
 		}
 	}
 
+	/**
+	 * Cold path: enumerate the vault once, remove vanished entries, scan
+	 * missing or matcher-stale notes with progress and revalidate queued dirty
+	 * entries. Repeats if a structural event changes the vault mid-pass.
+	 */
+	private async reconcileAll(
+		compiled: CompiledMatcher,
+		token: number
+	): Promise<ReconcileResult> {
+		let incrementalChanged = false;
+		let progress: { done: number; total: number } | null = null;
+
+		while (this.generation === token && !this.destroyed) {
+			const revision = this.structureRevision;
+			const files = this.app.vault.getMarkdownFiles();
+			this.fileCount = files.length;
+			const vaultPaths = files
+				.map((file) => file.path)
+				.sort((a, b) => a.localeCompare(b));
+			const vaultPathSet = new Set(vaultPaths);
+
+			for (const path of Array.from(this.dirtyContent)) {
+				if (!vaultPathSet.has(path)) this.dirtyContent.delete(path);
+			}
+			for (const path of Array.from(this.pendingTags)) {
+				if (!vaultPathSet.has(path)) this.pendingTags.delete(path);
+			}
+
+			const plan = planVaultRescan(
+				this.cache,
+				vaultPaths,
+				this.dirtyContent,
+				compiled
+			);
+			for (const path of plan.removePaths) {
+				const entry = this.cache.get(path);
+				if (entry && entry.scan.total > 0) incrementalChanged = true;
+				this.cache.remove(path);
+				this.dirtyContent.delete(path);
+				this.pendingTags.delete(path);
+			}
+
+			const bulkPaths: string[] = [];
+			const revalidatePaths: string[] = [];
+			for (const path of plan.scanPaths) {
+				const entry = this.cache.get(path);
+				if (!entry || entry.compiled !== compiled) {
+					bulkPaths.push(path);
+				} else {
+					revalidatePaths.push(path);
+				}
+			}
+
+			if (revalidatePaths.length > 0) {
+				const changed = await this.revalidatePaths(
+					revalidatePaths,
+					compiled,
+					token
+				);
+				if (this.generation !== token || this.destroyed) {
+					return {
+						complete: false,
+						changed: incrementalChanged || changed,
+						progress,
+					};
+				}
+				if (changed) incrementalChanged = true;
+				if (this.structureRevision !== revision) continue;
+				if (this.plugin.runtime.compiled !== compiled) {
+					return {
+						complete: false,
+						changed: incrementalChanged,
+						progress,
+					};
+				}
+			}
+
+			if (bulkPaths.length > 0) {
+				const state = await this.scanBulkPaths(
+					bulkPaths,
+					compiled,
+					token
+				);
+				if (this.generation !== token || this.destroyed) {
+					return {
+						complete: false,
+						changed: incrementalChanged,
+						progress,
+					};
+				}
+				progress = { done: state.done, total: state.total };
+				if (this.structureRevision !== revision) continue;
+				if (this.plugin.runtime.compiled !== compiled) {
+					return {
+						complete: false,
+						changed: incrementalChanged,
+						progress,
+					};
+				}
+				return { complete: true, changed: incrementalChanged, progress };
+			}
+
+			return { complete: true, changed: incrementalChanged, progress };
+		}
+
+		return { complete: false, changed: incrementalChanged, progress };
+	}
+
+	/**
+	 * Hot path: handle queued dirty notes only. Never enumerates or sorts the
+	 * vault; each path is resolved directly and read at most once.
+	 */
+	private async flushDirty(
+		compiled: CompiledMatcher,
+		token: number
+	): Promise<DirtyFlushResult> {
+		let changed = false;
+		let sliceStart = Date.now();
+
+		while (this.generation === token && !this.destroyed) {
+			const path = this.nextDirtyPath();
+			if (path === null) break;
+			this.dirtyContent.delete(path);
+
+			const file = this.resolveMarkdownFile(path);
+			if (!file) {
+				const entry = this.cache.get(path);
+				const visible = Boolean(entry && entry.scan.total > 0);
+				this.cache.remove(path);
+				this.pendingTags.delete(path);
+				if (visible) changed = true;
+				continue;
+			}
+
+			const entryBefore = this.cache.get(path);
+			this.inFlightPath = path;
+			try {
+				const text = await this.readText(file);
+				if (this.generation !== token || this.destroyed) {
+					this.dirtyContent.add(path);
+					return { changed, cancelled: true, retryAll: false };
+				}
+				if (this.plugin.runtime.compiled !== compiled) {
+					this.dirtyContent.add(path);
+					return { changed, cancelled: false, retryAll: true };
+				}
+				const current = this.cache.get(path);
+				if (entryBefore) {
+					if (current !== entryBefore) continue;
+					const scan = collectMarkersFromText(text, compiled);
+					const scanChanged = !vaultScansEqual(entryBefore.scan, scan);
+					if (entryBefore.compiled !== compiled || scanChanged) {
+						this.cache.set({
+							path,
+							compiled,
+							scan,
+							tags: this.readTagsForFile(file, path),
+						});
+						if (scanChanged) changed = true;
+					}
+				} else if (!current) {
+					// A newly created note (or an entry dropped while reading):
+					// only cache it when the path is still live afterwards.
+					const live = this.resolveMarkdownFile(path);
+					if (live) {
+						const scan = collectMarkersFromText(text, compiled);
+						this.cache.set({
+							path,
+							compiled,
+							scan,
+							tags: this.readTagsForFile(live, path),
+						});
+						if (scan.total > 0) changed = true;
+					}
+				}
+			} catch (error) {
+				if (this.generation !== token || this.destroyed) {
+					this.dirtyContent.add(path);
+					return { changed, cancelled: true, retryAll: false };
+				}
+				console.error(
+					'Marker Highlighter: failed to scan vault note',
+					error
+				);
+			} finally {
+				if (this.inFlightPath === path) this.inFlightPath = null;
+			}
+
+			if (Date.now() - sliceStart >= SLICE_BUDGET_MS) {
+				await this.yieldToMain();
+				sliceStart = Date.now();
+			}
+		}
+
+		return { changed, cancelled: false, retryAll: false };
+	}
+
+	private nextDirtyPath(): string | null {
+		for (const path of this.dirtyContent) return path;
+		return null;
+	}
+
+	private resolveMarkdownFile(path: string): TFile | null {
+		if (!path.toLowerCase().endsWith('.md')) return null;
+		const file = this.app.vault.getAbstractFileByPath(path);
+		return file instanceof TFile ? file : null;
+	}
+
 	private async scanBulkPaths(
 		paths: string[],
-		fileByPath: Map<string, TFile>,
 		compiled: CompiledMatcher,
 		token: number
 	): Promise<{ done: number; total: number }> {
@@ -307,20 +515,25 @@ export class VaultMarkerIndexer {
 			// Clear the dirty flag before reading; changes arriving while
 			// this file is read re-mark it for a follow-up pass.
 			this.dirtyContent.delete(path);
-			const file = fileByPath.get(path);
+			const file = this.resolveMarkdownFile(path);
 			if (file) {
 				try {
 					const text = await this.readText(file);
 					if (this.generation !== token || this.destroyed) {
 						return { done, total };
 					}
-					const scan = collectMarkersFromText(text, compiled);
-					this.cache.set({
-						path,
-						compiled,
-						scan,
-						tags: this.readTagsForFile(file, path),
-					});
+					// A delete/rename during the read must not write a stale
+					// snapshot back; the revision check retries reconciliation.
+					const live = this.resolveMarkdownFile(path);
+					if (live) {
+						const scan = collectMarkersFromText(text, compiled);
+						this.cache.set({
+							path,
+							compiled,
+							scan,
+							tags: this.readTagsForFile(live, path),
+						});
+					}
 				} catch (error) {
 					if (this.generation !== token || this.destroyed) {
 						return { done, total };
@@ -345,7 +558,6 @@ export class VaultMarkerIndexer {
 
 	private async revalidatePaths(
 		paths: string[],
-		fileByPath: Map<string, TFile>,
 		compiled: CompiledMatcher,
 		token: number
 	): Promise<boolean> {
@@ -354,8 +566,9 @@ export class VaultMarkerIndexer {
 		for (const path of paths) {
 			if (this.generation !== token || this.destroyed) return changed;
 			this.dirtyContent.delete(path);
-			const file = fileByPath.get(path);
+			const file = this.resolveMarkdownFile(path);
 			if (!file) continue;
+			this.inFlightPath = path;
 			try {
 				const text = await this.readText(file);
 				if (this.generation !== token || this.destroyed) {
@@ -386,6 +599,8 @@ export class VaultMarkerIndexer {
 					'Marker Highlighter: failed to scan vault note',
 					error
 				);
+			} finally {
+				if (this.inFlightPath === path) this.inFlightPath = null;
 			}
 			if (Date.now() - sliceStart >= SLICE_BUDGET_MS) {
 				await this.yieldToMain();
