@@ -2,7 +2,11 @@ import { MarkdownView, Plugin, type WorkspaceLeaf } from 'obsidian';
 import { MARKER_TREE_ICON, VIEW_TYPE_MARKER_TREE } from './core/constants';
 import { buildMatcher } from './core/keyword';
 import { ensureUniqueMarkerNames } from './core/markers';
-import { defaultItems } from './core/presets';
+import {
+	defaultItems,
+	defaultPresetSignature,
+	presetsDifferFromDefaults,
+} from './core/presets';
 import { normalizeItem } from './core/style';
 import type {
 	HighlightRuntime,
@@ -20,6 +24,7 @@ interface SavedData {
 	treeDismissed?: unknown;
 	treeMode?: unknown;
 	treeTypeOrder?: unknown;
+	presetNoticeSignature?: unknown;
 }
 
 export default class MarkerHighlighterPlugin extends Plugin {
@@ -138,14 +143,26 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		);
 		const orderChanged = rawOrder.length !== rawSavedOrder.length;
 
+		// Record the current defaults as already acknowledged when the saved
+		// presets match them, so later user edits never look like an upgrade.
+		const savedNoticeSignature =
+			typeof saved?.presetNoticeSignature === 'string'
+				? saved.presetNoticeSignature
+				: '';
+		const presetNoticeSignature =
+			savedNoticeSignature ||
+			(presetsDifferFromDefaults(items) ? '' : defaultPresetSignature());
+		const noticeChanged = presetNoticeSignature !== savedNoticeSignature;
+
 		this.settings = {
 			items,
 			treeDismissed: saved?.treeDismissed === true,
 			treeMode: saved && saved.treeMode === 'type' ? 'type' : 'heading',
 			treeTypeOrder: rawOrder,
+			presetNoticeSignature,
 		};
 
-		if (schemaNeedsPersist || namesChanged || orderChanged) {
+		if (schemaNeedsPersist || namesChanged || orderChanged || noticeChanged) {
 			await this.saveSettings();
 		}
 	}

@@ -291,3 +291,46 @@ export function previewBuiltinPresetReset(
 export function resetBuiltinPresets(items: MarkerItem[]): MarkerItem[] {
 	return planBuiltinPresetReset(items).items;
 }
+
+// Stable fingerprint of the bundled default preset set. It is stored after the
+// user dismisses the preset-update notice so the same defaults never prompt
+// again, while a future change to the defaults produces a new signature.
+export function defaultPresetSignature(): string {
+	const source = defaultItems()
+		.map((item) => presetConfigSignature(item))
+		.join('|');
+	let hash = 5381;
+	for (let i = 0; i < source.length; i++) {
+		hash = ((hash << 5) + hash + source.charCodeAt(i)) >>> 0;
+	}
+	return hash.toString(36);
+}
+
+/** True when the saved preset entries differ from the bundled defaults. */
+export function presetsDifferFromDefaults(items: MarkerItem[]): boolean {
+	const saved = new Map<string, MarkerItem>();
+	for (const item of items) {
+		if (item.preset !== true) continue;
+		const key = markerKey(item.name);
+		if (!saved.has(key)) saved.set(key, item);
+	}
+	const defaults = defaultItems();
+	if (saved.size !== defaults.length) return true;
+	for (const preset of defaults) {
+		const current = saved.get(markerKey(preset.name));
+		if (!current) return true;
+		if (presetConfigSignature(current) !== presetConfigSignature(preset)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** Show the one-time preset update notice until the current defaults are acknowledged. */
+export function shouldShowPresetUpdateNotice(
+	items: MarkerItem[],
+	acknowledgedSignature: string | null | undefined
+): boolean {
+	if (acknowledgedSignature === defaultPresetSignature()) return false;
+	return presetsDifferFromDefaults(items);
+}

@@ -1,8 +1,10 @@
 import type { App } from 'obsidian';
 import { applyCustomMarkerOrder } from '../../core/order';
 import {
+	defaultPresetSignature,
 	previewBuiltinPresetReset,
 	resetBuiltinPresets,
+	shouldShowPresetUpdateNotice as presetUpdateNoticeDue,
 } from '../../core/presets';
 import { defaultRadiusFor } from '../../core/style';
 import type { MarkerItem } from '../../core/types';
@@ -258,6 +260,8 @@ export class MarkerSettingsController implements SettingsController {
 				this.plugin.settings.items = resetBuiltinPresets(
 					this.plugin.settings.items
 				);
+				this.plugin.settings.presetNoticeSignature =
+					defaultPresetSignature();
 				this.presetsUnlocked = false;
 				this.scheduleRefresh();
 				this.rerender();
@@ -269,6 +273,20 @@ export class MarkerSettingsController implements SettingsController {
 		this.closeColorPopover();
 		this.presetsUnlocked = !this.presetsUnlocked;
 		if (!this.presetsUnlocked) this.clearPresetDrafts();
+		this.rerender();
+	}
+
+	shouldShowPresetUpdateNotice(): boolean {
+		const settings = this.plugin.settings;
+		return presetUpdateNoticeDue(
+			settings.items,
+			settings.presetNoticeSignature
+		);
+	}
+
+	dismissPresetUpdateNotice(): void {
+		this.plugin.settings.presetNoticeSignature = defaultPresetSignature();
+		void this.plugin.saveSettings();
 		this.rerender();
 	}
 

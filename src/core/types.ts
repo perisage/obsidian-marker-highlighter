@@ -65,6 +65,8 @@ export interface MarkerHighlighterSettings {
 	treeDismissed: boolean;
 	treeMode: MarkerTreeMode;
 	treeTypeOrder: string[];
+	/** Default preset signature acknowledged in the one-time update notice. */
+	presetNoticeSignature: string;
 }
 
 /** A marker occurrence found by the line scanner. */

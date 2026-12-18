@@ -161,6 +161,54 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* One-time notice when saved built-in presets differ from the defaults */
+.cc-settings .cc-preset-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-left: 3px solid var(--interactive-accent);
+    border-radius: 8px;
+    background-color: var(--background-secondary);
+    font-size: var(--font-ui-small);
+}
+
+.cc-settings .cc-preset-notice-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    margin-top: 1px;
+    color: var(--text-accent);
+}
+
+.cc-settings .cc-preset-notice-icon svg {
+    width: 15px;
+    height: 15px;
+}
+
+.cc-settings .cc-preset-notice-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.cc-settings .cc-preset-notice-text {
+    color: var(--text-normal);
+    line-height: 1.45;
+}
+
+.cc-settings .cc-preset-notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
 /* Settings panel cards */
 .cc-settings .cc-setting-card {
     display: flex;

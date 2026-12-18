@@ -40,6 +40,9 @@ export const zh: Record<MessageKey, string> = {
 	'settings.resetPreviewKeywordEntry': '{preset} · {keyword}',
 	'settings.resetPreviewKeptCustom': '保留的自定义标记（{count}）',
 	'settings.resetPreviewNone': '无',
+	'settings.presetUpdateNotice':
+		'此版本更新了内置预设定义。你可以通过“恢复默认预设”应用更新；自定义标记会保留。',
+	'settings.presetUpdateDismiss': '关闭',
 
 	'settings.dragReorderMarker': '拖动以调整标记顺序',
 	'settings.dragToReorder': '拖动以调整顺序',

@@ -31,8 +31,11 @@ import {
 } from '../src/core/keyword';
 import {
 	defaultItems,
+	defaultPresetSignature,
 	previewBuiltinPresetReset,
+	presetsDifferFromDefaults,
 	resetBuiltinPresets,
+	shouldShowPresetUpdateNotice,
 } from '../src/core/presets';
 import {
 	analyzeMarkdownLines,
@@ -801,6 +804,49 @@ describe('preset reset', () => {
 			{ preset: 'HACK', keyword: 'HACK:' },
 			{ preset: 'HACK', keyword: 'XXX:' },
 		]);
+	});
+
+	it('detects when saved presets drift from the bundled defaults', () => {
+		const custom = customItem({ name: 'Mine', keywords: ['MINE:'] });
+		expect(presetsDifferFromDefaults(defaultItems())).toBe(false);
+		expect(presetsDifferFromDefaults([...defaultItems(), custom])).toBe(false);
+
+		const modified = defaultItems();
+		const task = modified.find((item) => item.name === 'TASK');
+		if (!task) throw new Error('missing TASK preset');
+		task.color = '#000000';
+		expect(presetsDifferFromDefaults(modified)).toBe(true);
+
+		const renamed = defaultItems();
+		const wip = renamed.find((item) => item.name === 'WIP');
+		if (!wip) throw new Error('missing WIP preset');
+		wip.name = 'Doing';
+		expect(presetsDifferFromDefaults(renamed)).toBe(true);
+
+		const missing = defaultItems().filter((item) => item.name !== 'HACK');
+		expect(presetsDifferFromDefaults(missing)).toBe(true);
+	});
+
+	it('shows the preset update notice until the current defaults are acknowledged', () => {
+		const signature = defaultPresetSignature();
+		expect(signature).toBeTruthy();
+		expect(defaultPresetSignature()).toBe(signature);
+
+		const modified = defaultItems();
+		const task = modified.find((item) => item.name === 'TASK');
+		if (!task) throw new Error('missing TASK preset');
+		task.enabled = false;
+
+		expect(shouldShowPresetUpdateNotice(modified, '')).toBe(true);
+		expect(shouldShowPresetUpdateNotice(modified, undefined)).toBe(true);
+		expect(shouldShowPresetUpdateNotice(modified, signature)).toBe(false);
+		expect(shouldShowPresetUpdateNotice(defaultItems(), '')).toBe(false);
+		expect(
+			shouldShowPresetUpdateNotice(defaultItems(), 'older-defaults')
+		).toBe(false);
+
+		const reset = resetBuiltinPresets(modified);
+		expect(shouldShowPresetUpdateNotice(reset, '')).toBe(false);
 	});
 });
 

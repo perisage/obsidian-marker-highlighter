@@ -48,6 +48,8 @@ export interface SettingsController {
 	handleAddMarker(): void;
 	confirmResetPresets(): void;
 	togglePresetUnlock(): void;
+	shouldShowPresetUpdateNotice(): boolean;
+	dismissPresetUpdateNotice(): void;
 }
 
 export interface MarkerCardOptions {

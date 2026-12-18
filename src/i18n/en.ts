@@ -42,6 +42,9 @@ export const en = {
 	'settings.resetPreviewKeywordEntry': '{preset} · {keyword}',
 	'settings.resetPreviewKeptCustom': 'Kept custom markers ({count})',
 	'settings.resetPreviewNone': 'None',
+	'settings.presetUpdateNotice':
+		'Built-in preset definitions were updated in this version. Apply them with Reset to Defaults; custom markers are kept.',
+	'settings.presetUpdateDismiss': 'Dismiss',
 
 	'settings.dragReorderMarker': 'Drag to reorder marker',
 	'settings.dragToReorder': 'Drag to reorder',

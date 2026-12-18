@@ -39,6 +39,38 @@ export function renderHeaderContent(
 			},
 		});
 	}
+	if (controller.shouldShowPresetUpdateNotice()) {
+		renderPresetUpdateNotice(controller, containerEl);
+	}
+}
+
+function renderPresetUpdateNotice(
+	controller: SettingsController,
+	containerEl: HTMLElement
+): void {
+	const notice = containerEl.createDiv({ cls: 'cc-preset-notice' });
+	const icon = notice.createSpan({ cls: 'cc-preset-notice-icon' });
+	setIcon(icon, 'info');
+	const body = notice.createDiv({ cls: 'cc-preset-notice-body' });
+	body.createDiv({
+		cls: 'cc-preset-notice-text',
+		text: t('settings.presetUpdateNotice'),
+	});
+	const actions = body.createDiv({ cls: 'cc-preset-notice-actions' });
+	const applyBtn = actions.createEl('button', {
+		cls: 'cc-section-btn is-cta',
+		text: t('settings.resetDefaults'),
+		attr: { type: 'button' },
+	});
+	applyBtn.addEventListener('click', () => controller.confirmResetPresets());
+	const dismissBtn = actions.createEl('button', {
+		cls: 'cc-section-btn',
+		text: t('settings.presetUpdateDismiss'),
+		attr: { type: 'button' },
+	});
+	dismissBtn.addEventListener('click', () =>
+		controller.dismissPresetUpdateNotice()
+	);
 }
 
 export function renderHeaderDefinition(

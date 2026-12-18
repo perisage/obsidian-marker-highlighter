@@ -56,7 +56,7 @@ The Marker Tree sidebar shows every marker in the open note and updates live as 
 | `WARN`       | `WARN:`, `WARNING:`, `CAUTION:`       | Warning / caution           | `#ffd0a6` orange    | `#d97706` 1.5px   | Realistic     |
 | `DEPRECATED` | `DEPRECATED:`                         | Archived / superseded       | `#6b6b6b` grey      | `#4a4a4a` 1px     | Square        |
 
-Saved preset lists are not replaced automatically when the preset definitions change: click **Reset to Defaults** to switch to this list. Your custom markers are kept, and keywords already owned by a custom marker are left out of the restored presets (a preset whose keywords are all owned by custom markers is skipped).
+Saved preset lists are not replaced automatically when the preset definitions change: click **Reset to Defaults** to switch to this list. Your custom markers are kept, and keywords already owned by a custom marker are left out of the restored presets (a preset whose keywords are all owned by custom markers is skipped). While the saved presets differ from the defaults, the settings page shows a dismissible one-time notice with the same **Reset to Defaults** action; dismissing only remembers the current default set and never changes your markers.
 
 ## Custom markers
 
