@@ -203,6 +203,10 @@ function jumpToAdjacentMarker(
 		new Notice(t('tree.noActiveNote'));
 		return;
 	}
+	if (view.file && plugin.exclusionRuntime?.compiled.test(view.file.path).skipHighlight) {
+		new Notice(t('tree.noMarkersInNote'));
+		return;
+	}
 	if (view.getMode() === 'preview') {
 		jumpInReadingView(view, direction);
 		return;

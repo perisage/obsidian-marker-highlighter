@@ -49,6 +49,10 @@ type Scope = 'note' | 'vault';
 
 const VAULT_PAGE_FILES = 25;
 
+function compiledExclusions(plugin: MarkerHighlighterPlugin) {
+	return plugin.exclusionRuntime?.compiled ?? null;
+}
+
 interface VaultFilterState {
 	typeKey: string;
 	/** null means all folders; otherwise a first-level folder path. */
@@ -675,6 +679,28 @@ export class MarkerTreeView extends ItemView {
 			});
 			return;
 		}
+		const exclusions = compiledExclusions(this.plugin);
+		if (exclusions && exclusions.test(file.path).skipStats) {
+			this._lastScan = null;
+			this.syncModeButtons();
+			this.applyNoteModel(
+				buildNoteTreeModel({
+					path: file.path,
+					basename: file.basename,
+					source: { groups: [], total: 0 },
+					filterQuery: this.filterQuery,
+					mode: this.getGroupMode(),
+					compiled,
+					savedTypeOrder: this.plugin.settings
+						? this.plugin.settings.treeTypeOrder
+						: [],
+					expansion: this.noteExpansion.use(file.path),
+					filterExpansion: this.filterExpansion,
+					excluded: true,
+				})
+			);
+			return;
+		}
 		const text =
 			typeof view.getViewData === 'function'
 				? view.getViewData()
@@ -915,6 +941,8 @@ export class MarkerTreeView extends ItemView {
 		switch (reason) {
 			case 'noMarkersInNote':
 				return { message: t('tree.noMarkersInNote'), icon: MARKER_TREE_ICON };
+			case 'excludedNote':
+				return { message: t('tree.excludedNote'), icon: MARKER_TREE_ICON };
 			case 'filterNoMatches':
 				return { message: t('tree.filterNoMatches'), icon: 'search-x' };
 			case 'vaultEmpty':

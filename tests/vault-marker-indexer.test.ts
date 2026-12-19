@@ -2,6 +2,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setTimeout as scheduleTimeout } from 'node:timers';
 import { MarkdownView, TFile } from 'obsidian';
 import { buildMatcher } from '../src/core/keyword';
+import {
+	compileExclusions,
+	exclusionsSignature,
+	normalizeExclusions,
+} from '../src/core/exclusions';
 import { VaultMarkerIndexer } from '../src/view/vault-marker-indexer';
 import type { CompiledMatcher } from '../src/core/types';
 import type MarkerHighlighterPlugin from '../src/main';
@@ -72,6 +77,10 @@ function createHarness(initial: CompiledMatcher) {
 	const openLeaves: Array<{ view: unknown }> = [];
 	const getLeavesOfType = vi.fn(() => openLeaves);
 	const getFileCache = vi.fn(() => ({}));
+	const exclusionRuntime = {
+		compiled: compileExclusions(null),
+		signature: exclusionsSignature(normalizeExclusions(null)),
+	};
 	const plugin = {
 		app: {
 			vault: {
@@ -83,6 +92,7 @@ function createHarness(initial: CompiledMatcher) {
 			metadataCache: { getFileCache },
 		},
 		runtime,
+		exclusionRuntime,
 	} as unknown as MarkerHighlighterPlugin;
 	const progress = vi.fn();
 	const dataChanged = vi.fn();
@@ -125,6 +135,12 @@ function createHarness(initial: CompiledMatcher) {
 		files,
 		texts,
 		runtime,
+		exclusionRuntime,
+		setExclusions(exclusions: { rules?: { target: 'folder' | 'file'; pattern: string; mode: 'highlight' | 'stats' | 'both' }[]; folders?: { pattern: string; mode: 'highlight' | 'stats' | 'both' }[]; files?: { pattern: string; mode: 'highlight' | 'stats' | 'both' }[] }) {
+			const normalized = normalizeExclusions(exclusions);
+			exclusionRuntime.compiled = compileExclusions(normalized);
+			exclusionRuntime.signature = exclusionsSignature(normalized);
+		},
 		getMarkdownFiles,
 		getAbstractFileByPath,
 		cachedRead,
@@ -688,5 +704,92 @@ describe('VaultMarkerIndexer incremental revalidation', () => {
 			h.indexer.getEntries().find((entry) => entry.path === 'note-0000.md')
 				?.scan.groups[0]?.items[0]?.summary
 		).toBe('changed');
+	});
+});
+
+describe('VaultMarkerIndexer exclusions', () => {
+	it('skips notes excluded from statistics and does not cache them', async () => {
+		const h = createHarness(makeCompiled());
+		h.addFile('40_paper_daily/raw_paper/2026/arxiv_papers_20260101_rss.md', 'TODO: paper Review: title');
+		h.addFile('notes/keep.md', 'TODO: keep');
+		h.setExclusions({
+			folders: [{ pattern: '40_paper_daily/raw_paper', mode: 'both' }],
+			files: [],
+		});
+
+		await h.indexer.ensureIndexed();
+
+		expect(h.indexer.getEntries().map((entry) => entry.path)).toEqual(['notes/keep.md']);
+		expect(h.cachedRead).toHaveBeenCalledTimes(1);
+		expect(h.cachedRead.mock.calls[0]?.[0]?.path).toBe('notes/keep.md');
+	});
+
+	it('reconciles when exclusion rules change without a full matcher sweep', async () => {
+		const h = createHarness(makeCompiled());
+		h.addFile('raw/a.md', 'TODO: paper');
+		h.addFile('keep/b.md', 'TODO: keep');
+		await h.indexer.ensureIndexed();
+		expect(h.indexer.getEntries().map((entry) => entry.path)).toEqual(['keep/b.md', 'raw/a.md']);
+		h.resetActivity();
+
+		h.setExclusions({
+			folders: [{ pattern: 'raw', mode: 'stats' }],
+			files: [],
+		});
+		await h.indexer.ensureIndexed();
+
+		expect(h.indexer.getEntries().map((entry) => entry.path)).toEqual(['keep/b.md']);
+		expect(h.dataChanged).toHaveBeenCalledTimes(1);
+		expect(h.cachedRead).not.toHaveBeenCalled();
+	});
+
+	it('resumes scanning a note when it is no longer excluded', async () => {
+		const h = createHarness(makeCompiled());
+		h.addFile('raw/a.md', 'TODO: paper');
+		h.addFile('keep/b.md', 'TODO: keep');
+		h.setExclusions({
+			folders: [{ pattern: 'raw', mode: 'stats' }],
+			files: [],
+		});
+		await h.indexer.ensureIndexed();
+		expect(h.indexer.getEntries().map((entry) => entry.path)).toEqual(['keep/b.md']);
+		h.resetActivity();
+
+		h.setExclusions({ folders: [], files: [] });
+		await h.indexer.ensureIndexed();
+
+		expect(h.indexer.getEntries().map((entry) => entry.path)).toEqual(['keep/b.md', 'raw/a.md']);
+		expect(h.cachedRead).toHaveBeenCalledTimes(1);
+		expect(h.cachedRead.mock.calls[0]?.[0]?.path).toBe('raw/a.md');
+	});
+
+	it('drops a renamed note that lands in an excluded folder and keeps included ones', async () => {
+		const h = createHarness(makeCompiled());
+		h.addFile('keep/a.md', 'TODO: item');
+		h.setExclusions({
+			folders: [{ pattern: 'raw', mode: 'stats' }],
+			files: [],
+		});
+		await h.indexer.ensureIndexed();
+		expect(h.indexer.getEntries().map((entry) => entry.path)).toEqual(['keep/a.md']);
+
+		expect(h.indexer.renamePath('keep/a.md', 'raw/a.md')).toBe(true);
+		expect(h.indexer.getEntries()).toEqual([]);
+		h.files.set('raw/a.md', h.files.get('keep/a.md')!);
+		expect(h.indexer.renamePath('raw/a.md', 'keep/a.md')).toBe(false);
+		await h.indexer.ensureIndexed();
+		expect(h.indexer.getEntries().map((entry) => entry.path)).toEqual(['keep/a.md']);
+	});
+
+	it('builds inclusion state from the exclusion runtime on first reconcile', async () => {
+		const h = createHarness(makeCompiled());
+		h.addFile('notes/paper-html.md', 'TODO: x');
+		h.addFile('notes/other.md', 'TODO: y');
+		h.setExclusions({
+			folders: [],
+			files: [{ pattern: 'paper-(html|rss)', mode: 'both' }],
+		});
+		await h.indexer.ensureIndexed();
+		expect(h.indexer.getEntries().map((entry) => entry.path)).toEqual(['notes/other.md']);
 	});
 });

@@ -1,5 +1,6 @@
 import { MarkdownView, TFile, getAllTags } from 'obsidian';
 import { collectMarkersFromText } from '../core/collect';
+import { compileExclusions, type CompiledExclusions } from '../core/exclusions';
 import {
 	VaultScanCache,
 	normalizeVaultTags,
@@ -53,6 +54,8 @@ export class VaultMarkerIndexer {
 	private pendingTags = new Set<string>();
 	/** Matcher under which the cache is known to cover every vault note. */
 	private reconciledCompiled: CompiledMatcher | null = null;
+	/** Exclusion signature under which the cache is known to cover every non-excluded note. */
+	private reconciledExclusions: string | null = null;
 	/** Bumped by vault create/delete/rename to invalidate in-flight snapshots. */
 	private structureRevision = 0;
 	/** Dirty path currently being read, so a rename can requeue its new path. */
@@ -81,6 +84,20 @@ export class VaultMarkerIndexer {
 
 	getEntries(): readonly VaultMarkerEntry[] {
 		return this.cache.sortedEntries();
+	}
+
+	/** Exclusion rules currently in effect (statistics exclusions skip caching). */
+	private currentExclusions(): { compiled: CompiledExclusions; signature: string } {
+		const runtime = this.plugin.exclusionRuntime;
+		if (runtime) return runtime;
+		return {
+			compiled: compileExclusions(null),
+			signature: '[]',
+		};
+	}
+
+	private isStatsExcluded(path: string): boolean {
+		return this.currentExclusions().compiled.test(path).skipStats;
 	}
 
 	/** Queue a note whose content may have changed for single-note revalidation. */
@@ -126,8 +143,15 @@ export class VaultMarkerIndexer {
 		this.dirtyContent.delete(newPath);
 		this.pendingTags.delete(newPath);
 		this.cache.remove(oldPath);
-		if (entry) this.cache.set({ ...entry, path: newPath });
-		if (hadDirty || wasInFlight) this.dirtyContent.add(newPath);
+		const excludedAfter = this.isStatsExcluded(newPath);
+		if (excludedAfter) {
+			this.structureRevision++;
+			return visible;
+		}
+		if (entry) {
+			this.cache.set({ ...entry, path: newPath });
+		}
+		if (hadDirty || wasInFlight || !entry) this.dirtyContent.add(newPath);
 		if (hadPending) this.pendingTags.add(newPath);
 		this.structureRevision++;
 		return visible;
@@ -139,7 +163,7 @@ export class VaultMarkerIndexer {
 	 * when a visible (marker-bearing) entry changed.
 	 */
 	syncTagsForPath(path: string): boolean {
-		if (this.destroyed) return false;
+		if (this.destroyed || this.isStatsExcluded(path)) return false;
 		const entry = this.cache.get(path);
 		if (!entry) return false;
 		const file = this.app.vault.getAbstractFileByPath(path);
@@ -194,6 +218,7 @@ export class VaultMarkerIndexer {
 		this.dirtyContent.clear();
 		this.pendingTags.clear();
 		this.reconciledCompiled = null;
+		this.reconciledExclusions = null;
 	}
 
 	/** Drop all cached results and rescan the whole vault. */
@@ -216,6 +241,7 @@ export class VaultMarkerIndexer {
 	destroy(): void {
 		this.destroyed = true;
 		this.reconciledCompiled = null;
+		this.reconciledExclusions = null;
 		this.generation++;
 		this.scanning = false;
 	}
@@ -233,11 +259,13 @@ export class VaultMarkerIndexer {
 			let deferredProgress: { done: number; total: number } | null = null;
 			while (this.generation === token && !this.destroyed) {
 				const compiled = this.plugin.runtime.compiled;
+				const { signature: exclusionSignature } = this.currentExclusions();
 				if (!compiled || !compiled.entries.length) {
 					this.cache.clear();
 					this.dirtyContent.clear();
 					this.pendingTags.clear();
 					this.reconciledCompiled = null;
+					this.reconciledExclusions = null;
 					deferredProgress = null;
 					pendingDataChanged = false;
 					this.callbacks.onProgress(0, 0, true);
@@ -250,11 +278,25 @@ export class VaultMarkerIndexer {
 					if (this.plugin.runtime.compiled !== compiled) continue;
 					if (!result.complete) continue;
 					this.reconciledCompiled = compiled;
+					this.reconciledExclusions = exclusionSignature;
 					if (result.progress) {
 						deferredProgress = result.progress;
 					} else if (result.changed) {
 						pendingDataChanged = true;
 					}
+					if (this.dirtyContent.size > 0) continue;
+					break;
+				}
+
+				if (this.reconciledExclusions !== exclusionSignature) {
+					const result = await this.reconcileExclusions(compiled, token);
+					if (this.generation !== token || this.destroyed) return;
+					if (this.plugin.runtime.compiled !== compiled) continue;
+					if (this.currentExclusions().signature !== exclusionSignature) continue;
+					if (!result.complete) continue;
+					this.reconciledExclusions = exclusionSignature;
+					if (result.changed) pendingDataChanged = true;
+					if (result.progress) deferredProgress = result.progress;
 					if (this.dirtyContent.size > 0) continue;
 					break;
 				}
@@ -305,6 +347,7 @@ export class VaultMarkerIndexer {
 
 		while (this.generation === token && !this.destroyed) {
 			const revision = this.structureRevision;
+			const exclusionSignature = this.currentExclusions().signature;
 			const files = this.app.vault.getMarkdownFiles();
 			this.fileCount = files.length;
 			const vaultPaths = files
@@ -318,10 +361,20 @@ export class VaultMarkerIndexer {
 			for (const path of Array.from(this.pendingTags)) {
 				if (!vaultPathSet.has(path)) this.pendingTags.delete(path);
 			}
+			// Notes excluded from statistics do not live in the cache at all.
+			const scannablePaths = vaultPaths.filter((path) => {
+				if (!this.isStatsExcluded(path)) return true;
+				const entry = this.cache.get(path);
+				if (entry && entry.scan.total > 0) incrementalChanged = true;
+				this.cache.remove(path);
+				this.dirtyContent.delete(path);
+				this.pendingTags.delete(path);
+				return false;
+			});
 
 			const plan = planVaultRescan(
 				this.cache,
-				vaultPaths,
+				scannablePaths,
 				this.dirtyContent,
 				compiled
 			);
@@ -336,6 +389,7 @@ export class VaultMarkerIndexer {
 			const bulkPaths: string[] = [];
 			const revalidatePaths: string[] = [];
 			for (const path of plan.scanPaths) {
+				if (this.isStatsExcluded(path)) continue;
 				const entry = this.cache.get(path);
 				if (!entry || entry.compiled !== compiled) {
 					bulkPaths.push(path);
@@ -366,6 +420,13 @@ export class VaultMarkerIndexer {
 						progress,
 					};
 				}
+				if (this.currentExclusions().signature !== exclusionSignature) {
+					return {
+						complete: false,
+						changed: incrementalChanged,
+						progress,
+					};
+				}
 			}
 
 			if (bulkPaths.length > 0) {
@@ -390,6 +451,13 @@ export class VaultMarkerIndexer {
 						progress,
 					};
 				}
+				if (this.currentExclusions().signature !== exclusionSignature) {
+					return {
+						complete: false,
+						changed: incrementalChanged,
+						progress,
+					};
+				}
 				return { complete: true, changed: incrementalChanged, progress };
 			}
 
@@ -397,6 +465,54 @@ export class VaultMarkerIndexer {
 		}
 
 		return { complete: false, changed: incrementalChanged, progress };
+	}
+
+	/**
+	 * Exclusion rules changed: drop cached notes that became excluded and
+	 * scan notes that are newly included, without rescanning untouched
+	 * entries. Reuses the incremental dirty flush when only removals or
+	 * already-cached-included paths are involved; newly included paths are
+	 * discovered through the vault path list and queued as dirty.
+	 */
+	private async reconcileExclusions(
+		compiled: CompiledMatcher,
+		token: number
+	): Promise<ReconcileResult> {
+		const { signature } = this.currentExclusions();
+		let changed = false;
+		// Drop cached notes excluded by the new rules.
+		for (const entry of this.cache.sortedEntries()) {
+			if (this.isStatsExcluded(entry.path)) {
+				if (entry.scan.total > 0) changed = true;
+				this.cache.remove(entry.path);
+				this.dirtyContent.delete(entry.path);
+				this.pendingTags.delete(entry.path);
+			}
+		}
+		// Queue notes that may now be included again (only cached notes were
+		// tracked before; use the structural list to find missing ones).
+		const files = this.app.vault.getMarkdownFiles();
+		for (const file of files) {
+			if (this.isStatsExcluded(file.path)) continue;
+			if (!this.cache.has(file.path)) this.dirtyContent.add(file.path);
+		}
+		if (this.dirtyContent.size > 0) {
+			const flush = await this.flushDirty(compiled, token);
+			if (this.generation !== token || this.destroyed) {
+				return { complete: false, changed: changed || flush.changed, progress: null };
+			}
+			if (flush.changed) changed = true;
+			if (this.currentExclusions().signature !== signature) {
+				return { complete: false, changed, progress: null };
+			}
+			if (flush.retryAll) {
+				return { complete: false, changed, progress: null };
+			}
+			if (this.dirtyContent.size > 0 && !flush.cancelled) {
+				return { complete: false, changed, progress: null };
+			}
+		}
+		return { complete: true, changed, progress: null };
 	}
 
 	/**
@@ -415,6 +531,16 @@ export class VaultMarkerIndexer {
 			const path = this.nextDirtyPath();
 			if (path === null) break;
 			this.dirtyContent.delete(path);
+
+			if (this.isStatsExcluded(path)) {
+				const excludedEntry = this.cache.get(path);
+				if (excludedEntry) {
+					this.cache.remove(path);
+					if (excludedEntry.scan.total > 0) changed = true;
+				}
+				this.pendingTags.delete(path);
+				continue;
+			}
 
 			const file = this.resolveMarkdownFile(path);
 			if (!file) {

@@ -2612,3 +2612,127 @@ body .notice-container .notice.cc-notice {
         min-height: 36px;
     }
 }
+
+/* Exclusion rules panel */
+.cc-settings .cc-exclusion-definition {
+    margin-top: 16px;
+    padding-top: 0;
+}
+
+.cc-settings .cc-exclusion-definition .cc-exclusions {
+    margin-top: 0;
+}
+
+.cc-settings .cc-exclusions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background-color: var(--background-secondary);
+}
+
+.cc-settings .cc-exclusion-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.cc-settings .cc-exclusion-title {
+    font-size: var(--font-ui-small);
+    font-weight: 600;
+    color: var(--text-normal);
+}
+
+.cc-settings .cc-exclusion-desc {
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+    line-height: 1.5;
+}
+
+.cc-settings .cc-exclusion-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.cc-settings .cc-exclusion-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-areas:
+        "input target mode remove"
+        "error error error error";
+    align-items: center;
+    column-gap: 6px;
+    row-gap: 2px;
+    padding: 6px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background-color: var(--background-primary);
+}
+
+.cc-settings .cc-exclusion-input {
+    grid-area: input;
+    min-width: 0;
+    width: auto;
+}
+
+.cc-settings .cc-exclusion-target {
+    grid-area: target;
+    width: auto;
+    max-width: 11em;
+}
+
+.cc-settings .cc-exclusion-mode {
+    grid-area: mode;
+    width: auto;
+    max-width: 11em;
+}
+
+.cc-settings .cc-exclusion-input.is-invalid {
+    border-color: var(--text-error);
+}
+
+.cc-settings .cc-exclusion-remove {
+    grid-area: remove;
+}
+
+.cc-settings .cc-exclusion-error {
+    grid-area: error;
+    min-height: 1.4em;
+    line-height: 1.4;
+    color: var(--text-error);
+    font-size: var(--font-ui-smaller);
+    visibility: hidden;
+}
+
+.cc-settings .cc-exclusion-error.is-visible {
+    visibility: visible;
+}
+
+.cc-settings .cc-exclusion-empty {
+    color: var(--text-faint);
+    font-size: var(--font-ui-smaller);
+}
+
+.cc-settings .cc-exclusion-add {
+    flex: 0 0 auto;
+}
+
+.cc-settings .cc-exclusion-add,
+.cc-settings .cc-exclusion-remove {
+    cursor: pointer;
+}
+
+@media (max-width: 560px) {
+    .cc-settings .cc-exclusion-row {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            "input input input"
+            "target mode remove"
+            "error error error";
+    }
+}

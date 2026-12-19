@@ -17,6 +17,7 @@ export type TreeGroupKind = 'heading' | 'type' | 'vault-file';
 
 export type TreeEmptyReason =
 	| 'noMarkersInNote'
+	| 'excludedNote'
 	| 'filterNoMatches'
 	| 'vaultEmpty'
 	| 'noMarkersInVault';
@@ -77,6 +78,8 @@ export interface NoteTreeModelInput {
 	savedTypeOrder: readonly string[];
 	expansion: MarkerTreeExpansionState;
 	filterExpansion: MarkerTreeExpansionState;
+	/** True when an exclusion rule removes this note from statistics. */
+	excluded?: boolean;
 }
 
 export interface VaultTreeModelInput {
@@ -171,6 +174,17 @@ export function buildNoteTreeModel(
 	const countText = filterActive
 		? `${tree.total}/${input.source.total}`
 		: String(tree.total);
+
+	if (input.excluded) {
+		return {
+			scope: 'note',
+			root: null,
+			groups: [],
+			countText: '0',
+			emptyReason: 'excludedNote',
+			typeVisibleKeys: [],
+		};
+	}
 
 	if (input.source.total === 0) {
 		return {

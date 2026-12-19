@@ -1,3 +1,5 @@
+import type { CompiledExclusions, MarkerExclusions } from './exclusions';
+
 export type HighlightStyle = 'realistic' | 'rounded' | 'square' | 'pill';
 
 /** How much of a line/paragraph a marker tints in addition to its keyword. */
@@ -90,6 +92,8 @@ export interface MarkerHighlighterSettings {
 	treeTypeOrder: string[];
 	/** Default preset signature acknowledged in the one-time update notice. */
 	presetNoticeSignature: string;
+	/** Folder/note exclusion rules for highlighting and Marker Tree statistics. */
+	exclusions: MarkerExclusions;
 }
 
 /** A marker occurrence found by the line scanner. */
@@ -122,4 +126,10 @@ export interface MarkerTreeTypeGroup {
 
 export interface HighlightRuntime {
 	compiled: CompiledMatcher;
+}
+
+/** Compiled exclusion rules shared by the editor, Reading view, commands and views. */
+export interface ExclusionRuntime {
+	compiled: CompiledExclusions;
+	signature: string;
 }

@@ -14,8 +14,10 @@ import {
 	type DocumentRegions,
 	type LineRegionInfo,
 } from '../core/regions';
+import { NO_EXCLUSION } from '../core/exclusions';
 import type {
 	CompiledMatcher,
+	ExclusionRuntime,
 	HighlightRuntime,
 	MarkerIndicator,
 	MarkerVisual,
@@ -120,8 +122,10 @@ function visibleLineNumbers(view: EditorView): number[] {
 function buildDecorations(
 	view: EditorView,
 	compiled: CompiledMatcher,
-	regions: DocumentRegions
+	regions: DocumentRegions,
+	excluded = NO_EXCLUSION
 ): DecorationSet {
+	if (excluded.skipHighlight) return Decoration.none;
 	if (!matcherHasPattern(compiled)) return Decoration.none;
 	const doc = view.state.doc;
 	const decorations: Range<Decoration>[] = [];
@@ -222,28 +226,59 @@ function buildDecorations(
 	return Decoration.set(decorations, true);
 }
 
-export function buildEditorExtension(runtime: HighlightRuntime) {
+export function buildEditorExtension(
+	runtime: HighlightRuntime,
+	exclusionRuntime?: ExclusionRuntime,
+	getPath?: (view: EditorView) => string | null
+) {
 	return ViewPlugin.fromClass(
 		class {
 			compiled: CompiledMatcher;
+			exclusionSignature: string;
+			exclusionPath: string | null = null;
+			excluded = NO_EXCLUSION;
 			decorations: DecorationSet = Decoration.none;
 			private regionsDoc: Text | null = null;
 			private regionsCache: RegionAnalysisCache;
 
 			constructor(view: EditorView) {
 				this.compiled = runtime.compiled;
+				this.exclusionSignature = exclusionRuntime?.signature ?? '';
 				this.regionsDoc = view.state.doc;
 				this.regionsCache = new RegionAnalysisCache(
 					readDocumentLines(view.state.doc)
 				);
+				this.refreshExclusion(view);
 				this.decorations = this.build(view);
+			}
+
+			private refreshExclusion(view: EditorView): boolean {
+				const exclusion = exclusionRuntime;
+				if (!exclusion) {
+					this.excluded = NO_EXCLUSION;
+					this.exclusionPath = null;
+					return false;
+				}
+				const path = getPath ? getPath(view) : null;
+				const changed =
+					this.exclusionSignature !== exclusion.signature ||
+					this.exclusionPath !== path;
+				this.exclusionSignature = exclusion.signature;
+				this.exclusionPath = path;
+				const resolved =
+					path === null
+						? NO_EXCLUSION
+						: exclusion.compiled.test(path);
+				this.excluded = resolved;
+				return changed;
 			}
 
 			private build(view: EditorView): DecorationSet {
 				return buildDecorations(
 					view,
 					this.compiled,
-					this.regionsCache.regions
+					this.regionsCache.regions,
+					this.excluded
 				);
 			}
 
@@ -283,6 +318,7 @@ export function buildEditorExtension(runtime: HighlightRuntime) {
 				if (this.regionsDoc !== view.state.doc) {
 					this.resetRegions(view.state.doc);
 				}
+				this.refreshExclusion(view);
 				this.decorations = this.build(view);
 			}
 
@@ -291,8 +327,12 @@ export function buildEditorExtension(runtime: HighlightRuntime) {
 					tr.effects.some((effect) => effect.is(refreshEffect))
 				);
 				if (update.docChanged) this.updateRegions(update);
+				const exclusionChanged =
+					(exclusionRuntime && this.exclusionSignature !== exclusionRuntime.signature) ||
+					(exclusionRuntime && getPath && this.exclusionPath !== getPath(update.view));
 				if (
 					forced ||
+					exclusionChanged ||
 					this.compiled !== runtime.compiled ||
 					update.docChanged ||
 					update.viewportChanged

@@ -1,6 +1,11 @@
 import { MarkdownView, Plugin, type WorkspaceLeaf } from 'obsidian';
 import { MARKER_TREE_ICON, VIEW_TYPE_MARKER_TREE } from './core/constants';
 import { DebouncedSaver } from './core/debounced-save';
+import {
+	compileExclusions,
+	exclusionsSignature,
+	normalizeExclusions,
+} from './core/exclusions';
 import { buildMatcher } from './core/keyword';
 import { ensureUniqueMarkerNames } from './core/markers';
 import {
@@ -14,6 +19,7 @@ import {
 	nextRememberedMarkdownView,
 } from './core/ui-state';
 import type {
+	ExclusionRuntime,
 	HighlightRuntime,
 	MarkerHighlighterSettings,
 	MarkerItem,
@@ -32,11 +38,16 @@ interface SavedData {
 	treeMode?: unknown;
 	treeTypeOrder?: unknown;
 	presetNoticeSignature?: unknown;
+	exclusions?: unknown;
 }
 
 export default class MarkerHighlighterPlugin extends Plugin {
 	settings!: MarkerHighlighterSettings;
 	runtime: HighlightRuntime = { compiled: buildMatcher(null) };
+	exclusionRuntime: ExclusionRuntime = {
+		compiled: compileExclusions(null),
+		signature: exclusionsSignature(normalizeExclusions(null)),
+	};
 	vaultIndexes!: VaultIndexManager;
 	private lastMarkdownView: MarkdownView | null = null;
 	private _treeReady = false;
@@ -52,11 +63,21 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		await this.loadSettings();
 
 		this.runtime = { compiled: buildMatcher(this.settings) };
+		this.updateExclusionRuntime();
 		this.vaultIndexes = new VaultIndexManager(this);
-		this.registerEditorExtension(buildEditorExtension(this.runtime));
+		this.registerEditorExtension(
+			buildEditorExtension(this.runtime, this.exclusionRuntime, (editorView) =>
+				this.findMarkdownPathForEditor(editorView)
+			)
+		);
 
-		this.registerMarkdownPostProcessor((el) => {
-			decorateReadingView(el, this.runtime.compiled);
+		this.registerMarkdownPostProcessor((el, ctx) => {
+			decorateReadingView(
+				el,
+				this.runtime.compiled,
+				this.exclusionRuntime.compiled,
+				ctx.sourcePath
+			);
 		});
 
 		this.lastMarkdownView = this.app.workspace.getActiveViewOfType(MarkdownView);
@@ -194,11 +215,29 @@ export default class MarkerHighlighterPlugin extends Plugin {
 			treeMode: saved && saved.treeMode === 'type' ? 'type' : 'heading',
 			treeTypeOrder: rawOrder,
 			presetNoticeSignature,
+			exclusions: normalizeExclusions(saved?.exclusions),
 		};
 
 		if (schemaNeedsPersist || namesChanged || orderChanged || noticeChanged) {
 			await this.flushSettingsSave(true);
 		}
+	}
+
+	/** Compile the current exclusion rules for the editor, Reading view and views. */
+	buildExclusionRuntime(): ExclusionRuntime {
+		return {
+			compiled: compileExclusions(this.settings.exclusions),
+			signature: exclusionsSignature(this.settings.exclusions),
+		};
+	}
+
+	/**
+	 * Rebuild exclusion rules in place. The editor ViewPlugin captures this
+	 * object once at registration, so replacing the whole object would leave
+	 * it reading stale rules.
+	 */
+	updateExclusionRuntime(): void {
+		Object.assign(this.exclusionRuntime, this.buildExclusionRuntime());
 	}
 
 	scheduleSettingsSave(): void {
@@ -277,6 +316,33 @@ export default class MarkerHighlighterPlugin extends Plugin {
 		return null;
 	}
 
+	/** Match a CodeMirror editor to its Markdown leaf so exclusion rules can resolve its path. */
+	findMarkdownPathForEditor(editorView: object): string | null {
+		let path: string | null = null;
+		const editorViewEl = (editorView as { dom?: HTMLElement }).dom;
+		this.app.workspace.iterateAllLeaves((leaf) => {
+			if (path) return;
+			const view = leaf.view;
+			if (!(view instanceof MarkdownView) || !view.file) return;
+			const cm = (view.editor as unknown as { cm?: unknown } | undefined)?.cm;
+			if (cm === editorView) {
+				path = view.file.path;
+				return;
+			}
+			// Obsidian may wrap CodeMirror in EditorView instances per mode; fall
+			// back to DOM containment so the right note path is still found.
+			if (
+				editorViewEl &&
+				view.containerEl &&
+				typeof view.containerEl.contains === 'function' &&
+				view.containerEl.contains(editorViewEl)
+			) {
+				path = view.file.path;
+			}
+		});
+		return path;
+	}
+
 	revealInEditor(view: MarkdownView, line: number, ch: number): void {
 		try {
 			const editor = view && view.editor;
@@ -318,6 +384,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 
 	async refreshHighlights(): Promise<void> {
 		this.runtime.compiled = buildMatcher(this.settings);
+		this.updateExclusionRuntime();
 		this.refreshMarkerTreeViews();
 		this.app.workspace.iterateAllLeaves((leaf) => {
 			const view = leaf.view;

@@ -14,6 +14,7 @@ import {
 } from '../search';
 import type { MarkerSettingsController } from './controller';
 import { renderMarkerCard } from './editor';
+import { renderExclusionSettings } from './exclusions';
 import { renderMatchTester } from './match-tester';
 import {
 	renderHeaderDefinition,
@@ -115,6 +116,26 @@ export function buildSettingDefinitions(
 			host.removeClass('setting-item');
 			host.addClass('cc-settings', 'cc-tester-definition');
 			renderMatchTester(controller, host);
+		},
+	});
+
+	definitions.push({
+		id: 'exclusions',
+		name: t('settings.exclusionTitle'),
+		desc: t('settings.exclusionDesc'),
+		aliases: [
+			...both('settings.exclusionTitle'),
+			...both('settings.exclusionTargetFolder'),
+			...both('settings.exclusionTargetFile'),
+			...both('settings.exclusionAddRule'),
+			...both('search.exclusionAlias'),
+		],
+		render: (setting) => {
+			const host = setting.settingEl;
+			host.empty();
+			host.removeClass('setting-item');
+			host.addClass('cc-settings', 'cc-exclusion-definition');
+			renderExclusionSettings(controller, host);
 		},
 	});
 

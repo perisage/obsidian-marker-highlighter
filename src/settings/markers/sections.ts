@@ -3,6 +3,7 @@ import { t } from '../../i18n';
 import type { MarkerItem } from '../../core/types';
 import { toggleFlag } from '../../core/ui-state';
 import { renderMarkerCard, type SectionKey, type SettingsController } from './editor';
+import { renderExclusionSettings } from './exclusions';
 import { renderMatchTester } from './match-tester';
 
 function describeSection(
@@ -345,6 +346,7 @@ export function renderLegacySettings(
 	root.addClass('cc-settings');
 	renderHeaderContent(controller, root);
 	renderMatchTester(controller, root);
+	renderExclusionSettings(controller, root);
 	renderCustomSectionLegacy(controller, root);
 	renderPresetsSectionLegacy(controller, root);
 }

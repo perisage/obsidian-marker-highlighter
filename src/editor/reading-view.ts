@@ -8,6 +8,7 @@ import {
 	markerAllowsRegion,
 	matcherUsesRegion,
 } from '../core/regions';
+import type { CompiledExclusions } from '../core/exclusions';
 import type { CompiledMatcher, MarkerVisual } from '../core/types';
 
 // Elements that are never note content. Rendered code blocks/inline code,
@@ -153,9 +154,12 @@ function applyBlockVisual(block: HTMLElement, visual: MarkerVisual): void {
 
 export function decorateReadingView(
 	root: HTMLElement,
-	compiled: CompiledMatcher
+	compiled: CompiledMatcher,
+	exclusions?: CompiledExclusions,
+	sourcePath?: string | null
 ): void {
 	if (!compiled || !matcherHasPattern(compiled)) return;
+	if (exclusions && sourcePath && exclusions.test(sourcePath).skipHighlight) return;
 	const doc = root.ownerDocument;
 	const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
 		acceptNode(node: Node): number {
