@@ -68,10 +68,11 @@ Obsidian 审核会报告类似下面的警告，**即使 `minAppVersion` 高于�
 
 > Warning: Unexpected browser feature "css-clip-path" is only partially supported by Obsidian 1.6.5 — styles.css:2213
 
-`pnpm run lint` 会运行 `scripts/check-css.mjs`，按 `styles.css:line [css-lint/rule]` 输出所有问题并以非零退出。规则固定如下：
+`pnpm run lint` 会依次运行 `scripts/check-css.mjs`（项目自定义 token 规则，输出 `styles.css:line [css-lint/rule]`）和 `scripts/obsidian-css-lint.mjs`（直接调用官方 `stylelint-config-obsidianmd` 配置，内含 `stylelint-no-unsupported-browser-features`，以 Electron 28 作为低于 `minAppVersion` 1.6.5 的最严格可用基线，覆盖 `multicolumn`、`text-decoration`、`css-clip-path`、`color-named`、`:has()` 等 Obsidian 审核 CSS 兼容性告警），任意一项有输出即非零退出。**不要用 stylelint-disable 注释屏蔽，必须修改 CSS。** 规则固定如下：
 
 1. **禁止 `!important`**（任何位置）。用提高选择器特异性（如 `body .notice.cc-notice`）或 CSS 变量覆盖。
-2. **禁止 Obsidian CSS lint 标记为不支持/部分支持的属性与特性**（当前拒绝列表，后续 Obsidian 报告任何新警告时必须先补进 `scripts/check-css.mjs` 再修复）：
+2. **禁止 Obsidian CSS lint 标记为不支持/部分支持的属性与特性**：官方 `stylelint-config-obsidianmd` / `stylelint-no-unsupported-browser-features` 已按完整浏览器特性类别拦截（如 `multicolumn` 覆盖 `column-gap`、`columns`、`column-count`、`column-rule*`、`column-span`、`column-fill`、`break-*`，请统一用 `gap` 速记属性；另含 `text-decoration-*`、`css-clip-path`、`css-masks`、`color-named`、`:has()`、`all` 等）；`scripts/check-css.mjs` 作为补充拒绝列表，后续 Obsidian 报告任何未覆盖警告时必须先补进 `scripts/check-css.mjs` 再修复：
+   - 多列与断页：`column-gap`、`columns`、`column-count`、`column-width`、`column-rule*`、`column-span`、`column-fill`；`break-before/after/inside`（统一改 `gap`、flex/grid）。
    - `clip-path`：**已因审核警告被禁用**。视觉隐藏用 `position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; white-space: nowrap; border: 0;`（不要再用 `clip-path`，也不要依赖它隐藏文本）。
    - `mask` / `mask-*` / `-webkit-mask*`、`backdrop-filter` / `-webkit-backdrop-filter`。
    - 容器查询：`container`、`container-type`、`container-name` 及 `@container`。
@@ -83,7 +84,7 @@ Obsidian 审核会报告类似下面的警告，**即使 `minAppVersion` 高于�
    - 外部资源：`@import` 与 `url(http...)`（样式必须本地自包含，也符合 Network requests 要求）。
 3. **样式表结构完整**：`{}` 必须配对；注释与字符串内的示例文本不误报。
 4. **不要用 `minAppVersion` 规避 CSS lint**：Obsidian 的 CSS 警告仍会出现在审核结果里；必须移除不兼容特性或换用兼容写法。
-5. 若确实需要某个新 CSS 特性：先验证它在本插件支持的桌面/移动 Obsidian 版本上可用且不会触发 CSS lint，再更新 `scripts/check-css.mjs` 的允许/拒绝列表并在本文件记录理由；禁止为了过检查而绕过脚本或删减检查项。
+5. 若确实需要某个新 CSS 特性：先验证它在本插件支持的桌面/移动 Obsidian 版本上可用且不会触发 CSS lint，再更新 `scripts/check-css.mjs` 允许/拒绝列表与官方 Stylelint 规则覆盖并在本文件记录理由；禁止为了过检查而绕过任一脚本、加 stylelint-disable 或删减检查项。
 6. 发版前人工快速扫一遍 `styles.css` 新增规则：无内联硬编码主题色、使用 Obsidian CSS 变量、窄屏/移动端布局正常、焦点可见与触控目标尺寸合理。
 
 ## 5. Dependencies

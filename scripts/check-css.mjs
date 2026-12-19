@@ -3,14 +3,16 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /**
- * Obsidian CSS Lint guard.
+ * Obsidian CSS Lint guard (fast static layer).
  *
  * The Obsidian review bot runs a CSS compatibility lint in addition to the
  * ESLint rules. Its warnings are release blockers (for example:
  * `Unexpected browser feature "css-clip-path" is only partially supported by
- * Obsidian 1.6.5`). Keep this file in sync with the review findings whenever
- * Obsidian reports a CSS warning, and run it through `pnpm run lint` and
- * `pnpm run release:check`.
+ * Obsidian 1.6.5`). This script enforces project-specific token rules
+ * (!important, external resources, partial selectors/at-rules/functions) that
+ * the official config does not cover; `scripts/obsidian-css-lint.mjs` runs the
+ * official Obsidian Stylelint compatibility check against the same file.
+ * Both are executed by `pnpm run lint` and `pnpm run release:check`.
  */
 
 // Blank out comments and strings while preserving newlines so line numbers match.
@@ -118,6 +120,46 @@ const UNSUPPORTED_PROPERTIES = new Map([
 	[
 		'interpolate-size',
 		'interpolate-size is not supported across the Obsidian baseline.',
+	],
+	[
+		'column-gap',
+		'column-gap/row-gap and CSS multicolumn features are partially supported in Obsidian CSS lint (multicolumn on Obsidian 1.6.5). Use the shorthand gap instead.',
+	],
+	[
+		'columns',
+		'CSS multicolumn is only partially supported in Obsidian CSS lint; use flex/grid layout instead.',
+	],
+	[
+		'column-count',
+		'CSS multicolumn is only partially supported in Obsidian CSS lint; use flex/grid layout instead.',
+	],
+	[
+		'column-width',
+		'CSS multicolumn is only partially supported in Obsidian CSS lint; use flex/grid layout instead.',
+	],
+	[
+		'column-rule',
+		'CSS multicolumn is only partially supported in Obsidian CSS lint; use flex/grid layout instead.',
+	],
+	[
+		'column-rule-color',
+		'CSS multicolumn is only partially supported in Obsidian CSS lint; use flex/grid layout instead.',
+	],
+	[
+		'column-rule-style',
+		'CSS multicolumn is only partially supported in Obsidian CSS lint; use flex/grid layout instead.',
+	],
+	[
+		'column-rule-width',
+		'CSS multicolumn is only partially supported in Obsidian CSS lint; use flex/grid layout instead.',
+	],
+	[
+		'column-span',
+		'CSS multicolumn is only partially supported in Obsidian CSS lint; use flex/grid layout instead.',
+	],
+	[
+		'column-fill',
+		'CSS multicolumn is only partially supported in Obsidian CSS lint; use flex/grid layout instead.',
 	],
 	[
 		'scrollbar-gutter',

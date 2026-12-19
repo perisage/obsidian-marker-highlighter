@@ -63,3 +63,26 @@ describe('Obsidian CSS lint guard', () => {
 		expect(result.status).toBe(0);
 	});
 });
+
+describe('Obsidian CSS lint multicolumn guard', () => {
+	it('rejects column-gap and multicolumn properties', () => {
+		for (const decl of [
+			'a { column-gap: 6px; }',
+			'a { columns: 2; }',
+			'a { column-count: 2; }',
+			'a { column-width: 100px; }',
+			'a { column-rule: 1px solid red; }',
+			'a { column-span: all; }',
+			'a { column-fill: balance; }',
+		]) {
+			const result = runCssCheck(decl);
+			expect(result.status).toBe(1);
+			expect(result.stderr).toContain('css-lint/no-partial-property');
+		}
+	});
+
+	it('accepts the gap shorthand used for grid and flex spacing', () => {
+		const result = runCssCheck('a { display: grid; gap: 2px 6px; }');
+		expect(result.status).toBe(0);
+	});
+});

@@ -9,7 +9,7 @@
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
-		"lint": "eslint . && node scripts/check-css.mjs",
+		"lint": "eslint . && node scripts/check-css.mjs && node scripts/obsidian-css-lint.mjs",
 		"test": "vitest run",
 		"release:check": "pnpm run build && pnpm test && pnpm run lint && node scripts/release-check.mjs"
 	},
@@ -26,6 +26,8 @@
 		"globals": "^17.6.0",
 		"jiti": "^2.6.1",
 		"obsidian": "latest",
+		"stylelint": "^17.16.0",
+		"stylelint-config-obsidianmd": "^0.1.0",
 		"typescript": "^5.8.3",
 		"typescript-eslint": "^8.59.1",
 		"vitest": "^5.1.2"

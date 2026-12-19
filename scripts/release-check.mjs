@@ -503,6 +503,15 @@ section('Dependencies');
 		`packageManager=${pkg.packageManager}`
 	);
 
+	const requiredDevDeps = ['stylelint', 'stylelint-config-obsidianmd'];
+	check(
+		'official Obsidian Stylelint dependencies present',
+		requiredDevDeps.every((name) => pkg.devDependencies?.[name]),
+		requiredDevDeps
+			.map((name) => `${name}@${pkg.devDependencies?.[name] ?? 'missing'}`)
+			.join(', ')
+	);
+
 	const workspaceConfigPath = 'pnpm-workspace.yaml';
 	if (existsSync(resolve(root, workspaceConfigPath))) {
 		const workspaceConfig = readText(workspaceConfigPath);
