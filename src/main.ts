@@ -97,15 +97,17 @@ export default class MarkerHighlighterPlugin extends Plugin {
 			})
 		);
 		this.registerEvent(
-			this.app.workspace.on('quit', (tasks) => {
-				tasks.addPromise(
-					this.flushSettingsSave().catch((error) => {
-						console.error(
-							'Marker Highlighter: failed to save settings before quit',
-							error
-						);
-					})
-				);
+			this.app.workspace.on('quit', () => {
+				// Do not hand this promise to Obsidian's Tasks: adding it
+				// makes the quit flow wait and shows the "Saving..." bar on
+				// every exit, even with no pending settings. Just cancel the
+				// debounce timer and start a best-effort write.
+				void this.flushSettingsSave().catch((error) => {
+					console.error(
+						'Marker Highlighter: failed to save settings before quit',
+						error
+					);
+				});
 			})
 		);
 
