@@ -83,7 +83,11 @@ function renderTesterOutput(
 ): void {
 	outputEl.empty();
 	const items: MarkerItem[] = controller.plugin.settings.items;
-	const result = testMatcher(items, text);
+	const result = testMatcher(
+		items,
+		text,
+		controller.plugin.settings.suppressWithBang !== false
+	);
 	if (result.conflicts.length > 0) {
 		renderConflicts(outputEl, result.conflicts);
 	}

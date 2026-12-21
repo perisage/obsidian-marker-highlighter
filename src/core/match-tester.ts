@@ -99,9 +99,10 @@ export function collectKeywordConflicts(
  */
 export function testMatcher(
 	items: readonly MarkerItem[],
-	text: string | null | undefined
+	text: string | null | undefined,
+	suppressWithBang = true
 ): MatchTesterResult {
-	const compiled = buildMatcher({ items });
+	const compiled = buildMatcher({ items, suppressWithBang });
 	const conflicts = collectKeywordConflicts(items);
 	const hits: MatchTesterHit[] = [];
 	const shadowed: MatchTesterShadow[] = [];

@@ -26,6 +26,7 @@ import {
 	keywordNeedsSymbolWarning,
 	normalizeKeyword,
 	resolveMatch,
+	scanMatcherMatches,
 	validateMarkerKeyword,
 	validateMarkerKeywords,
 	validateMarkerName,
@@ -1766,5 +1767,59 @@ describe('custom marker ordering', () => {
 		expect(applyCustomMarkerOrder(items, [c, a, b])).toBe(false);
 		expect(applyCustomMarkerOrder(items, [c, preset, b])).toBe(false);
 		expect(applyCustomMarkerOrder(items, [c, b])).toBe(false);
+	});
+});
+
+describe('inline suppression with !', () => {
+	const task = customItem({ name: 'Task', keywords: ['Task:'], matchMode: 'word' });
+	const todo = customItem({ name: 'TODO', keywords: ['TODO:'], matchMode: 'word' });
+	const lineStart = customItem({ name: 'Line', keywords: ['Line:'], matchMode: 'line-start' });
+	const caseSensitive = customItem({
+		name: 'Case',
+		keywords: ['CASE:'],
+		matchMode: 'word',
+		caseSensitive: true,
+	});
+
+	it('suppresses a keyword immediately preceded by ! in every view scan', () => {
+		const compiled = buildMatcher({ items: [task, todo] });
+		// The raw scanner itself drops the suppressed occurrence.
+		expect(scanMatcherMatches(compiled, '!Task:')).toEqual([]);
+		expect(scanMatcherMatches(compiled, 'Task:').length).toBe(1);
+		expect(scanMatcherMatches(compiled, '!TODO: TODO:').length).toBe(1);
+		expect(scanMatcherMatches(compiled, '!TODO: TODO:')[0]?.index).toBe(7);
+		expect(scanMatcherMatches(compiled, 'Done!').length).toBe(0);
+		expect(scanMatcherMatches(compiled, 'TODO: done!').length).toBe(1);
+		// Marker Tree statistics share the same scan.
+		expect(collectMarkersFromText('!Task:\nTask: x', compiled).total).toBe(1);
+		expect(collectMarkersFromText('!Task: only', compiled).total).toBe(0);
+	});
+
+	it('requires ! directly adjacent to the keyword', () => {
+		const compiled = buildMatcher({ items: [task] });
+		expect(scanMatcherMatches(compiled, '! Task:').length).toBe(1);
+		expect(scanMatcherMatches(compiled, '!-Task:').length).toBe(1);
+		expect(scanMatcherMatches(compiled, '![Task:]').length).toBe(1);
+		// A bang directly before the keyword is suppressed even when the text
+		// sits inside image alt text: `![Task: x](url)` has `[` right before
+		// the keyword, so it is NOT suppressed; only a literal `!Task:` is.
+		expect(scanMatcherMatches(compiled, '![Task: x](url)').length).toBe(1);
+	});
+
+	it('works with line-start keywords and case-sensitive markers', () => {
+		const compiled = buildMatcher({ items: [lineStart, caseSensitive] });
+		expect(scanMatcherMatches(compiled, 'Line: x').length).toBe(1);
+		expect(scanMatcherMatches(compiled, '!Line: x').length).toBe(0);
+		expect(scanMatcherMatches(compiled, '!CASE:').length).toBe(0);
+		expect(scanMatcherMatches(compiled, '!case:').length).toBe(0);
+		expect(scanMatcherMatches(compiled, 'CASE:').length).toBe(1);
+	});
+
+	it('can be disabled globally and defaults to enabled', () => {
+		expect(buildMatcher({ items: [task] }).suppressWithBang).toBe(true);
+		const disabled = buildMatcher({ items: [task], suppressWithBang: false });
+		expect(disabled.suppressWithBang).toBe(false);
+		expect(scanMatcherMatches(disabled, '!Task:').length).toBe(1);
+		expect(collectMarkersFromText('!Task:', disabled).total).toBe(1);
 	});
 });

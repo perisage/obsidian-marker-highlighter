@@ -336,6 +336,9 @@ export const en = {
 	'settings.exclusionEmptyList': 'No rules yet.',
 	'settings.exclusionEmptyError': 'Enter a folder or note pattern.',
 	'settings.exclusionInvalidError': 'Invalid regular expression.',
+	'settings.suppressWithBang': 'Inline suppression with !',
+	'settings.suppressWithBangDesc': 'When enabled, a keyword immediately preceded by ! (e.g. !Task:) is treated as plain text—not highlighted and not counted. ! must be directly attached to the keyword (no spaces or other characters between them).',
+	'search.suppressAlias': 'bang exclamation inline suppress escape literal',
 	'search.exclusionAlias': 'exclude ignore skip filter folder note regex statistics highlight',
 } as const;
 

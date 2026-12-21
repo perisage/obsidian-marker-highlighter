@@ -315,5 +315,8 @@ export const zh: Record<MessageKey, string> = {
 	'settings.exclusionEmptyList': '暂无规则。',
 	'settings.exclusionEmptyError': '请输入目录或笔记规则。',
 	'settings.exclusionInvalidError': '正则表达式无效。',
+	'settings.suppressWithBang': '使用 ! 行内抑制',
+	'settings.suppressWithBangDesc': '开启后，关键字前紧贴 !（如 !Task:）时视为普通文本，不高亮也不统计。! 必须直接紧贴关键字，中间不能有空格或其他字符。',
+	'search.suppressAlias': '感叹号 抑制 转义 字面量 行内',
 	'search.exclusionAlias': '排除 忽略 跳过 过滤 目录 笔记 正则 统计 高亮',
 };

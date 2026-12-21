@@ -128,7 +128,9 @@ export function buildSettingDefinitions(
 			...both('settings.exclusionTargetFolder'),
 			...both('settings.exclusionTargetFile'),
 			...both('settings.exclusionAddRule'),
+			...both('settings.suppressWithBang'),
 			...both('search.exclusionAlias'),
+			...both('search.suppressAlias'),
 		],
 		render: (setting) => {
 			const host = setting.settingEl;

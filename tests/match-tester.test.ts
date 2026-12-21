@@ -302,3 +302,13 @@ describe('config transfer with case sensitivity', () => {
 		expect(plan.preview.overwritten).toEqual(['Exact']);
 	});
 });
+
+describe('match tester inline suppression', () => {
+	it('omits occurrences suppressed by a leading ! just like the views', () => {
+		const task = marker({ name: 'Task', keywords: ['Task:'] });
+		const result = testMatcher([task], '- !Task:\n- Task: real\n- ! Task:\n- !-Task:');
+		expect(result.hits.map((hit) => hit.line)).toEqual([2, 3, 4]);
+		expect(result.hits[0]?.matched).toBe('Task:');
+		expect(result.hits[1]?.matched).toBe('Task:');
+	});
+});

@@ -39,6 +39,7 @@ interface SavedData {
 	treeTypeOrder?: unknown;
 	presetNoticeSignature?: unknown;
 	exclusions?: unknown;
+	suppressWithBang?: unknown;
 }
 
 export default class MarkerHighlighterPlugin extends Plugin {
@@ -218,6 +219,7 @@ export default class MarkerHighlighterPlugin extends Plugin {
 			treeTypeOrder: rawOrder,
 			presetNoticeSignature,
 			exclusions: normalizeExclusions(saved?.exclusions),
+			suppressWithBang: saved?.suppressWithBang !== false,
 		};
 
 		if (schemaNeedsPersist || namesChanged || orderChanged || noticeChanged) {

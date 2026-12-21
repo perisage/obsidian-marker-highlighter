@@ -178,7 +178,9 @@ function compileEntryPatterns(
  * (longer keywords first so "TODO:" wins over "TODO") but compile into their
  * own regex because JavaScript regex flags apply to the whole pattern.
  */
-export function buildMatcher(settings?: { items?: unknown } | null): CompiledMatcher {
+export function buildMatcher(
+	settings?: { items?: unknown; suppressWithBang?: unknown } | null
+): CompiledMatcher {
 	const seen = new Set<string>();
 	const entries: MatcherEntry[] = [];
 	const visuals = new Map<MarkerItem, MarkerVisual>();
@@ -218,6 +220,7 @@ export function buildMatcher(settings?: { items?: unknown } | null): CompiledMat
 		entries,
 		regexpEntries,
 		caseEntries,
+		suppressWithBang: settings?.suppressWithBang !== false,
 	};
 }
 
@@ -324,6 +327,16 @@ export function scanMatcherMatches(
 				}
 				const resolved = resolveMatchWithEntries(entries, match);
 				if (!resolved) continue;
+				if (
+					compiled.suppressWithBang &&
+					resolved.index > 0 &&
+					text[resolved.index - 1] === '!'
+				) {
+					// `resolved.index` is the keyword's own start (the match may
+					// include a left boundary guard or leading whitespace), so
+					// only a `!` immediately touching the keyword suppresses it.
+					continue;
+				}
 				candidates.push({ ...resolved, rawIndex: match.index });
 			}
 		} finally {

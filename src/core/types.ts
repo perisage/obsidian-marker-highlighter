@@ -83,6 +83,8 @@ export interface CompiledMatcher {
 	regexpEntries: MatcherEntry[];
 	/** Entries compiled into `caseRegexp`, matching its capture groups. */
 	caseEntries: MatcherEntry[];
+	/** Whether a `!` immediately before a keyword suppresses that occurrence. */
+	suppressWithBang: boolean;
 }
 
 export interface MarkerHighlighterSettings {
@@ -94,6 +96,8 @@ export interface MarkerHighlighterSettings {
 	presetNoticeSignature: string;
 	/** Folder/note exclusion rules for highlighting and Marker Tree statistics. */
 	exclusions: MarkerExclusions;
+	/** Treat keywords immediately prefixed with `!` (e.g. `!TODO:`) as plain text. */
+	suppressWithBang: boolean;
 }
 
 /** A marker occurrence found by the line scanner. */

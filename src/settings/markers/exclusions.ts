@@ -207,6 +207,31 @@ export function renderExclusionSettings(
 		text: t('settings.exclusionDesc'),
 	});
 	void desc;
+	// Inline suppression for one keyword occurrence (`!Task:`): a single global
+	// switch that belongs to the Exclusions section, above the path rules.
+	const suppressRow = section.createDiv({ cls: 'cc-suppress-row' });
+	const suppressToggle = suppressRow.createEl('input', {
+		cls: 'cc-suppress-checkbox',
+		attr: {
+			type: 'checkbox',
+			'aria-label': t('settings.suppressWithBang'),
+		},
+	});
+	suppressToggle.checked = controller.plugin.settings.suppressWithBang !== false;
+	const suppressLabel = suppressRow.createDiv({ cls: 'cc-suppress-text' });
+	suppressLabel.createDiv({
+		cls: 'cc-suppress-title',
+		text: t('settings.suppressWithBang'),
+	});
+	suppressLabel.createDiv({
+		cls: 'cc-suppress-desc',
+		text: t('settings.suppressWithBangDesc'),
+	});
+	suppressToggle.addEventListener('change', () => {
+		controller.closeColorPopover();
+		controller.plugin.settings.suppressWithBang = suppressToggle.checked;
+		controller.scheduleRefresh();
+	});
 	const rules = controller.plugin.settings.exclusions.rules;
 	const list = section.createDiv({ cls: 'cc-exclusion-list' });
 	const renderEmpty = () => {
